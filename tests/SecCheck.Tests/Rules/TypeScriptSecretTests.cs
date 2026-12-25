@@ -27,6 +27,13 @@ public sealed class TypeScriptSecretTests : IDisposable
     [InlineData("headers.set('X-Api-Key', 'VALUE');", "X-Api-Key")]
     [InlineData("const headers = { Authorization: 'Basic VALUE' };", "Authorization header")]
     [InlineData("const db = 'postgres://admin:VALUE@localhost/app';", "connection string")]
+    [InlineData("const db = 'redis://app:${PASS}@one,redis://app:VALUE@two';", "connection string")]
+    [InlineData("const db = `Host=${host};Password=VALUE`;", "connection string")]
+    [InlineData("const db = `Host=${host};Password=VALUE;Database=${name}`;", "connection string")]
+    [InlineData("const db = `postgres://${user}:VALUE@${host}/app`;", "connection string")]
+    [InlineData("const db = `Host=${`${a}${b}`};Password=VALUE`;", "connection string")]
+    [InlineData("const db = `Host=x;Password=VALUE${ssl ? ';Ssl=true' : ''}`;", "connection string")]
+    [InlineData("const db = `Host=${\n{ a: host }.a};Password=VALUE`;", "connection string")]
     public void Secret_is_found_without_its_value(string code, string subject)
     {
         var finding = Assert.Single(Scan(code.Replace("VALUE", Value)));
@@ -47,6 +54,12 @@ public sealed class TypeScriptSecretTests : IDisposable
     [InlineData("headers.set('Authorization', 'Bearer ' + token);")]
     [InlineData("this.form.get('password').hasError('min8chars');")]
     [InlineData("// const password = 's3cret-value';")]
+    [InlineData("const db = `postgres://${user}:${password}@${host}/app1`;")]
+    [InlineData("const db = `Host=${host};Password=${first}-${second}`;")]
+    [InlineData("const db = `Host=${host};Password='${password}';Timeout=30`;")]
+    [InlineData("const url = `https://api:key-${apiKey}@host`;")]
+    [InlineData("const resetPassword = `${base}/reset-password/v1`;")]
+    [InlineData("const text = `Password=${`${a};`}s3cret-value`;")]
     public void Name_or_label_is_no_secret(string code) => Assert.Empty(Scan(code));
 
     [Theory]
