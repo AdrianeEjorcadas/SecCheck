@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -56,15 +57,7 @@ internal static class NpmCommand
 
     private static string Run(string npm, string folder)
     {
-        using var process = Process.Start(new ProcessStartInfo(npm, Arguments)
-        {
-            WorkingDirectory = folder,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        })!;
+        using var process = Start(npm, folder);
         process.ErrorDataReceived += (_, _) => { };
         process.BeginErrorReadLine();
         var output = process.StandardOutput.ReadToEndAsync();
@@ -77,6 +70,28 @@ internal static class NpmCommand
         }
 
         return output.GetAwaiter().GetResult();
+    }
+
+    private static Process Start(string npm, string folder)
+    {
+        var start = new ProcessStartInfo(npm, Arguments)
+        {
+            WorkingDirectory = folder,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+
+        try
+        {
+            return Process.Start(start)!;
+        }
+        catch (Win32Exception e) // The file is there, but cannot be started.
+        {
+            throw new OnlineDataException("npm could not be started", e);
+        }
     }
 
     private static void Delete(DirectoryInfo folder)
