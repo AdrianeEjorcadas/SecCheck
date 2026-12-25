@@ -28,6 +28,46 @@ public sealed class AuthSetupRuleTests : IDisposable
     public void Safe_jwt_validation_is_not_reported(string statement) =>
         Assert.Empty(Scan(statement, new JwtValidationRule()));
 
+    [Theory]
+    [InlineData("env.IsDevelopment()", Severity.Low)]
+    [InlineData("(env.IsDevelopment())", Severity.Low)]
+    [InlineData("isLocal && env.IsDevelopment()", Severity.Low)]
+    [InlineData("env.IsDevelopment() && (isLocal || !isDocker)", Severity.Low)]
+    [InlineData("!env.IsDevelopment()", Severity.High)]
+    [InlineData("!(env.IsDevelopment())", Severity.High)]
+    [InlineData("!(isLocal && env.IsDevelopment())", Severity.High)]
+    [InlineData("env.IsDevelopment() == false", Severity.High)]
+    [InlineData("env.IsDevelopment() is false", Severity.High)]
+    [InlineData("env.IsDevelopment() != true", Severity.High)]
+    [InlineData("env.IsDevelopment() || env.IsProduction()", Severity.High)]
+    [InlineData("env.IsDevelopment() || env.IsStaging()", Severity.High)]
+    [InlineData("isLocal && (env.IsDevelopment() || isDocker)", Severity.High)]
+    [InlineData("IsOff(env.IsDevelopment())", Severity.High)]
+    public void Only_a_condition_that_needs_development_lowers_a_finding(string condition, Severity expected)
+    {
+        var finding = Assert.Single(Scan($"if ({condition}) {{ p.ValidateAudience = false; }}", new JwtValidationRule()));
+
+        Assert.Equal(expected, finding.Severity);
+    }
+
+    [Fact]
+    public void Very_long_condition_does_not_stop_the_scan()
+    {
+        var condition = string.Join(" && ", Enumerable.Repeat("isLocal", 20_000));
+
+        var finding = Assert.Single(Scan($"if ({condition}) {{ p.ValidateAudience = false; }}", new JwtValidationRule()));
+
+        Assert.Equal(Severity.High, finding.Severity);
+    }
+
+    [Fact]
+    public void Else_of_a_check_for_development_is_not_low()
+    {
+        const string code = "if (env.IsDevelopment()) { } else if (isLocal) { p.ValidateAudience = false; }";
+
+        Assert.Equal(Severity.High, Assert.Single(Scan(code, new JwtValidationRule())).Severity);
+    }
+
     [Fact]
     public void Reading_an_expired_token_for_a_refresh_is_low()
     {

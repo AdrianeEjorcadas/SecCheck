@@ -34,6 +34,8 @@ The details behind each rule: what it finds, how severe it is, and what it canno
 
 Reports never contain the value of a secret, and `.env` files are never opened.
 
+"Only for development" means inside `if (app.Environment.IsDevelopment())`, also when `&&` adds another condition. With `||`, `!` or `== false`, the code can run somewhere else too, so the severity stays.
+
 ## How the git history is checked
 
 SEC005 uses the same checks as SEC001, SEC002 and SEC003 on every old version of every file: on all branches and tags, and in the latest stash. It compares values in memory and never writes them anywhere. A value that is still in the current files is left to the other rules.
