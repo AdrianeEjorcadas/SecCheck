@@ -50,6 +50,17 @@ public sealed class HistorySecretRuleTests : IDisposable
         Assert.Empty(Scan().Findings);
     }
 
+    [Theory]
+    [InlineData("App/Code.cs", """class C { string dbPassword = "s3cret-1"; }""")]
+    [InlineData("web/a.ts", "const apiKey = 's3cret-1';")]
+    public void Secret_that_is_still_in_code_is_left_to_the_other_rules(string path, string code)
+    {
+        _folder.With(path, code).With(Settings, Json("0ld-s3cret")).Commit();
+        _folder.With(path, code + "\n").With(Settings, "{}").Commit();
+
+        Assert.StartsWith("Jwt:Key in ", Assert.Single(Scan().Findings).Subject);
+    }
+
     [Fact]
     public void Each_value_is_reported_once_from_its_first_commit()
     {

@@ -33,6 +33,8 @@ internal sealed record NpmProject(SourceFile File, IReadOnlyList<NpmDependency> 
         var utf8 = Encoding.UTF8.GetBytes(text);
         var reader = new Utf8JsonReader(utf8);
         string section = "", name = "";
+        // Counts on from the last value, because counting from the start each time is slow in a large file.
+        int line = 1, counted = 0;
         try
         {
             while (reader.Read())
@@ -44,7 +46,9 @@ internal sealed record NpmProject(SourceFile File, IReadOnlyList<NpmDependency> 
                 else if (reader.TokenType == JsonTokenType.String && reader.CurrentDepth == 2
                     && section is "dependencies" or "devDependencies" or "optionalDependencies")
                 {
-                    var line = utf8.AsSpan(0, (int)reader.TokenStartIndex).Count((byte)'\n') + 1;
+                    var start = (int)reader.TokenStartIndex;
+                    line += utf8.AsSpan(counted, start - counted).Count((byte)'\n');
+                    counted = start;
                     dependencies.Add(new NpmDependency(name, reader.GetString()!, line, section == "devDependencies"));
                 }
             }

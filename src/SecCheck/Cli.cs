@@ -32,7 +32,7 @@ public static class Cli
         {
             Description = "Also write the report to this SARIF file, for GitHub code scanning"
         };
-        var command = new RootCommand("Checks the source code of .NET projects for security problems.")
+        var command = new RootCommand("Checks the source code of .NET and Angular projects for security problems.")
         {
             path, failOn, online, noHistory, json, html, sarif
         };
