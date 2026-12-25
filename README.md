@@ -12,7 +12,7 @@ dotnet run --project src/SecCheck -- <folder> --json report.json --fail-on mediu
 | Option | Meaning |
 |---|---|
 | `--fail-on` | Lowest severity that gives exit code 1: `critical`, `high` (default), `medium`, `low` or `none` |
-| `--online` | Also check NuGet and npm packages, and .NET versions. Run `dotnet restore` first |
+| `--online` | Also check NuGet and npm packages, and .NET and Angular versions. Run `dotnet restore` first |
 | `--json` | Also write the report to a JSON file, for scripts |
 | `--html` | Also write the report to an HTML file, to read or print |
 | `--sarif` | Also write the report to a SARIF 2.1.0 file, for GitHub code scanning and editors |
@@ -47,6 +47,7 @@ In SARIF, Critical and High both become `error`, Medium becomes `warning` and Lo
 | PKG001 | NuGet package with a known vulnerability, also when another package brings it in. Needs `--online` | From the advisory, but Low in test projects |
 | PKG002 | .NET version without security updates. Needs `--online` | Medium, but Low in test projects |
 | PKG003 | npm package with a known vulnerability, also when another package brings it in. Needs `--online` | From the advisory, but Low when only used for development |
+| PKG004 | Angular version without security updates. Needs `--online` | Medium |
 
 Reports never contain the value of a secret, and `.env` files are never opened.
 
@@ -57,6 +58,7 @@ Reports never contain the value of a secret, and `.env` files are never opened.
 | NuGet packages | List of vulnerabilities from nuget.org, compared on your computer | Nothing about the project |
 | .NET versions | List of support dates from Microsoft | Nothing about the project |
 | npm packages | `npm audit`, because npm has no list to download | **Names and versions of your npm packages**, to npmjs.org |
+| Angular versions | List of support dates from endoflife.date, a community site | Nothing about the project |
 
 If one of them fails, the exit code is 2.
 

@@ -140,7 +140,7 @@ public sealed class CliTests : IDisposable
         var code = Cli.Run([_folder.Root], _output, _error, useColour: false, () => throw new InvalidOperationException());
 
         Assert.Equal(0, code);
-        foreach (var part in (string[])["NuGet packages", ".NET versions", "npm packages"])
+        foreach (var part in (string[])["NuGet packages", ".NET versions", "npm packages", "Angular versions"])
             Assert.Matches($"{part} were not checked .*Add --online", _output.ToString());
     }
 
@@ -175,7 +175,7 @@ public sealed class CliTests : IDisposable
             .With("web/package-lock.json", """{ "packages": { "node_modules/@angular/core": { "version": "20.0.0" } } }""");
 
         Assert.Equal(2, Cli.Run([_folder.Root, "--online"], _output, _error, useColour: false, () => new NoConnection()));
-        foreach (var rule in (string[])["PKG001", "PKG002", "PKG003"])
+        foreach (var rule in (string[])["PKG001", "PKG002", "PKG003", "PKG004"])
             Assert.Contains($"[FAILED] {rule} did not run", _output.ToString());
     }
 

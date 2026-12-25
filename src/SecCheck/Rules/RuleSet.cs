@@ -23,7 +23,8 @@ public static class RuleSet
         new DiagnosticEndpointRule(),
         new VulnerablePackageRule(online, FrameworkPackages.OfThisComputer()),
         new UnsupportedFrameworkRule(online, TimeProvider.System),
-        new VulnerableNpmPackageRule(online)
+        new VulnerableNpmPackageRule(online),
+        new UnsupportedAngularRule(online, TimeProvider.System)
     ];
 
     /// <summary>Shown in every report, so that "no findings" is not read as "secure".</summary>

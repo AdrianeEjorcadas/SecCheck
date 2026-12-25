@@ -23,7 +23,7 @@ public static class Cli
         failOn.AcceptOnlyFromAmong("critical", "high", "medium", "low", "none");
         var online = new Option<bool>("--online")
         {
-            Description = "Also check packages and .NET versions. Sends the names and versions of npm packages to npmjs.org"
+            Description = "Also check packages, .NET and Angular versions. Sends the names and versions of npm packages to npmjs.org"
         };
         var json = new Option<FileInfo?>("--json") { Description = "Also write the report to this JSON file" };
         var html = new Option<FileInfo?>("--html") { Description = "Also write the report to this HTML file" };

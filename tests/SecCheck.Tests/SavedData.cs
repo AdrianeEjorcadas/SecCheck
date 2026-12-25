@@ -44,6 +44,13 @@ public sealed class SavedData : IOnlineData
               { "channel-version": "9.0", "release-type": "sts", "support-phase": "eol", "eol-date": "2026-11-10" },
               { "channel-version": "3.1", "release-type": "lts", "support-phase": "eol", "eol-date": "2022-12-13" } ] }
             """,
+        "https://endoflife.date/api/angular.json" => """
+            [
+              { "cycle": "23", "releaseDate": "2027-06-01", "eol": false },
+              { "cycle": "22", "releaseDate": "2026-06-03", "eol": "2028-06-30" },
+              { "cycle": "21", "releaseDate": "2025-11-19", "eol": "2027-06-30" },
+              { "cycle": "20", "releaseDate": "2025-05-28", "eol": "2026-11-28" } ]
+            """,
         _ => throw new InvalidOperationException($"No saved copy of {address}")
     };
 }
