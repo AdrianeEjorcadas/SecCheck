@@ -40,7 +40,9 @@ public static class Cli
             return result.ExitCode(ParseThreshold(parsed.GetRequiredValue(failOn)));
         });
 
-        var parseResult = command.Parse(args);
+        // The parser drops a first argument that looks like the program itself, which a folder called "SecCheck" does.
+        // With the real name in front, it drops that instead.
+        var parseResult = command.Parse([RootCommand.ExecutableName, .. args]);
         var exitCode = parseResult.Invoke(new InvocationConfiguration
         {
             Output = output,

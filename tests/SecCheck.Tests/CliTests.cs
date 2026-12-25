@@ -1,3 +1,4 @@
+using System.CommandLine;
 using System.Text.Json;
 
 namespace SecCheck.Tests;
@@ -26,6 +27,16 @@ public sealed class CliTests : IDisposable
     [InlineData("--unknown")]
     [InlineData(".", "--fail-on", "sometimes")]
     public void Wrong_arguments_give_2(params string[] args) => Assert.Equal(2, Run(args));
+
+    [Fact]
+    public void A_folder_with_the_name_of_the_program_can_be_scanned()
+    {
+        var folder = Path.Combine(_folder.Root, RootCommand.ExecutableName);
+        Directory.CreateDirectory(folder);
+
+        Assert.Equal(0, Run(folder));
+        Assert.Equal(0, Run(folder, "--fail-on", "low"));
+    }
 
     [Fact]
     public void Findings_give_1_unless_the_threshold_is_higher()
