@@ -50,6 +50,20 @@ public sealed class SecretRuleTests : IDisposable
     }
 
     [Fact]
+    public void Text_with_half_a_character_hides_no_secret()
+    {
+        _folder.With("a/appsettings.json", """{ "Pwd": "s3cret-1", "Text": "\ud800", "\ud800": "x", "Password": "s3cret-2\ud800" }""")
+            .With("b/appsettings.json", """{ "Password": "s3cret-3" }""");
+
+        var result = _folder.Scan(new AppSettingsSecretRule());
+
+        Assert.Equal(
+            ["a/appsettings.json Pwd", "a/appsettings.json Password", "b/appsettings.json Password"],
+            result.Findings.Select(f => $"{f.File.RelativePath} {f.Subject}"));
+        Assert.True(result.IsComplete);
+    }
+
+    [Fact]
     public void Invalid_appsettings_makes_the_scan_incomplete()
     {
         _folder.With("App/appsettings.json", """{ "Password": """);

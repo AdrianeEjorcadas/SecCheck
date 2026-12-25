@@ -49,6 +49,18 @@ public sealed class UnsupportedAngularRuleTests : IDisposable
         Assert.Equal(expected, Scan("20.0.0", new DateTime(2026, 11, day)).Findings.Count);
 
     [Fact]
+    public void Strange_version_does_not_hide_another_project()
+    {
+        _folder.With("a/package.json", """{ "dependencies": { "@angular/core": "\ud800" } }""");
+
+        var result = Scan("^20.1.0");
+
+        Assert.Equal("package.json", Assert.Single(result.Findings).File.RelativePath);
+        Assert.StartsWith("a/package.json: ", Assert.Single(result.Gaps).Message);
+        Assert.True(result.IsComplete);
+    }
+
+    [Fact]
     public void Project_without_Angular_downloads_nothing()
     {
         _folder.With("package.json", """{ "dependencies": { "react": "19.0.0" } }""");
