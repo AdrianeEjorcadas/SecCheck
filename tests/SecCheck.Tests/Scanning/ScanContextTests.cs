@@ -95,6 +95,32 @@ public sealed class ScanContextTests : IDisposable
         Assert.Empty(context.Gaps);
     }
 
+    [Theory]
+    [InlineData("class A\n{\n#if DEBUG\n int a;\n#endif\n}", 4)]
+    [InlineData("#if NET48\nclass A { }\n#endif", 2)] // The whole file.
+    [InlineData("#if !DEBUG\nclass A { }\n#else\nclass B { }\n#endif", 4)]
+    [InlineData("#if A\n#if B\nclass C { }\n#endif\n#endif\n#if D\nclass E { }\n#endif", 3)] // One note for a file.
+    public void Code_that_an_if_directive_leaves_out_is_noted(string code, int line)
+    {
+        _folder.With("a.cs", code);
+
+        Assert.Equal(
+            [new Gap($"a.cs: code that #if leaves out was not checked, starting at line {line}", false)], Context().Gaps);
+    }
+
+    [Theory]
+    [InlineData("#if !DEBUG\nclass A { }\n#endif")]
+    [InlineData("#define A\n#if A\nclass B { }\n#endif")]
+    [InlineData("#if DEBUG\n\n#endif\nclass A { }")]
+    [InlineData("#region A\nclass A { }\n#endregion")]
+    [InlineData("// #if DEBUG\nclass A { string b = \"#if DEBUG\"; }")]
+    public void File_without_left_out_code_has_no_note(string code)
+    {
+        _folder.With("a.cs", code);
+
+        Assert.Empty(Context().Gaps);
+    }
+
     [Fact]
     public void Git_status_is_known_per_file()
     {

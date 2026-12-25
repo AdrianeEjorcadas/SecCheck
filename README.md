@@ -122,6 +122,8 @@ Every report ends with what was **not** checked. "No findings" does not prove th
 
 Symbolic links and junctions are not followed, because they can lead to a `.env` file or out of the project. The report lists the ones it skipped. To check what is behind a link, scan that folder itself.
 
+C# code inside an `#if` is only checked when its condition is true without any symbols, so code for `DEBUG` or `NET10_0` is left out. The report lists the files with such code. Only the search for known token formats still covers it.
+
 Not checked yet: the older `packages.config` format, passwords in YAML and Docker files, unsafe file paths, redirects and deserialization, JavaScript files, and login tokens in cookies that a script can read.
 
 ---
