@@ -13,12 +13,42 @@ public sealed class HardcodedSecretRule : IRule
     public RuleInfo Info { get; } = new(
         "SEC003",
         "Secret written in code",
-        "It is the same in every environment, everyone with the code or the compiled file can read it, and changing it "
+        "It is the same in every environment, everyone with the code or the published app can read it, and changing it "
             + "needs a new release.",
         "Read it from configuration, and stop at startup when it is missing. A fallback value is also a hardcoded "
-            + "secret. If it was ever used for real, change it.");
+            + "secret. An Angular app cannot keep a secret, so there the API must do the call that needs it. If it was ever used "
+            + "for real, change it.");
 
-    public IEnumerable<Finding> Check(ScanContext context)
+    public IEnumerable<Finding> Check(ScanContext context) => CheckCSharp(context).Concat(CheckTypeScript(context));
+
+    /// <summary>
+    /// Test code is skipped: it never reaches a browser, and login tests are full of made-up passwords.
+    /// </summary>
+    private IEnumerable<Finding> CheckTypeScript(ScanContext context) =>
+        from file in context.TypeScriptFiles
+        where !file.IsTestCode
+        from secret in TypeScriptSecrets.Find(file)
+        let exposure = Exposure.Of(file.File, context)
+        let isInBrowser = IsInAngularApp(file.File, context)
+        select new Finding(
+            Info, isInBrowser && exposure.Severity < Severity.High ? Severity.High : exposure.Severity, file.File, secret.Line,
+            secret.Subject,
+            $"{secret.Description}, and {Reason(isInBrowser, exposure)}");
+
+    private static string Reason(bool isInBrowser, (Severity Severity, string Description) exposure) => isInBrowser switch
+    {
+        true when exposure.Severity == Severity.Critical => $"{exposure.Description}, and every visitor of the app can read it",
+        true => "every visitor of the app can read it",
+        false => exposure.Description
+    };
+
+    private static bool IsInAngularApp(SourceFile file, ScanContext context) =>
+        context.Files.Where(other => other.Name.Equals("angular.json", StringComparison.OrdinalIgnoreCase))
+            .Select(config => config.RelativePath[..^config.Name.Length])
+            .Any(folder => file.RelativePath.StartsWith(folder + "src/", StringComparison.OrdinalIgnoreCase)
+                || file.RelativePath.StartsWith(folder + "projects/", StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<Finding> CheckCSharp(ScanContext context)
     {
         foreach (var file in context.CSharpFiles)
         {

@@ -38,13 +38,14 @@ In SARIF, Critical and High both become `error`, Medium becomes `warning` and Lo
 |---|---|---|
 | SEC001 | Secret with a real value in `appsettings*.json` | Critical if git tracks the file, High outside a git repository, otherwise Medium |
 | SEC002 | Known token formats and private keys in text files | Same as SEC001 |
-| SEC003 | Secret written in C# code | Same as SEC001, but Low in test projects |
+| SEC003 | Secret written in C# or TypeScript | Same as SEC001, but at least High in an Angular app, because every visitor gets the code; Low in C# test projects |
 | SEC004 | `.env` file that git tracks or does not ignore | Critical or Medium |
 | AUTH001 | Endpoint without a decision about login: no `[Authorize]`, `[AllowAnonymous]` or global policy. Covers controllers and minimal APIs (`MapGet` and similar) | High, or Low for usual public endpoints such as login, and for endpoints that only exist in development |
 | AUTH002 | JWT validation switched off | High; Medium for `RequireHttpsMetadata`; Low when only for development or for reading an expired token |
 | AUTH003 | CORS open to every website | High with credentials, otherwise Medium; Low when only for development |
 | AUTH004 | Public diagnostic endpoint, such as `env-check`, or `MapOpenApi()` outside development | High; Low for `MapOpenApi()` and when only for development |
 | AUTH005 | Login token or password that TypeScript keeps in `localStorage` or `sessionStorage` | Medium |
+| AUTH006 | Interceptor that adds the login token to requests for any site | Low |
 | INJ001 | SQL whose text contains a value, instead of a parameter | High, but Low in test projects |
 | INJ002 | Command whose text contains a value | High for a shell such as `cmd` or `bash`, Medium for the argument text of another program; Low in test projects |
 | INJ003 | TypeScript that puts a value into HTML past Angular's protection (`bypassSecurityTrust...`, `innerHTML =`), or runs it as code (`eval`) | High |
@@ -76,6 +77,8 @@ SecCheck splits TypeScript into words, texts and symbols, but does not know type
 - INJ003 follows variables, private and readonly fields, and exported constants. A value that went through `sanitize` is safe as HTML, and an address is safe when a fixed site comes before the value. It cannot see who controls a value, so some findings are harmless.
 - `[innerHTML]` in a template is not reported, because Angular cleans it.
 - AUTH005 goes by the name of the key or the value. When it cannot see the key, the place is listed under "Not checked".
+- AUTH006 needs a condition that names the addresses that get the token, such as `req.url.startsWith(apiUrl)`. A list of addresses to skip is not enough. It is Low because nothing leaks until the app calls another site. When it cannot follow the condition, the place is listed under "Not checked".
+- SEC003 leaves out public keys that start with `pk_` or `pk.`, and names of tokens whose value contains the word "token", because that is usually the name of a place to store one.
 - Test code (`.spec.ts`, `.test.ts`, and the folders `e2e`, `cypress` and `playwright`) is skipped, because it never reaches a browser of a user. SEC002 still checks it.
 - Routes without a guard are not reported. A guard only hides a page; the API must check access, which AUTH001 looks at.
 
@@ -123,7 +126,7 @@ Some findings are on purpose. Put a `seccheck.json` in the folder that you scan,
 
 Every report ends with what was **not** checked. "No findings" does not prove that an app is secure. The biggest gap is logic, such as user B reading user A's record: that needs a person or an integration test.
 
-Not checked yet: git history, the older `packages.config` format, passwords in YAML and Docker files, unsafe file paths, redirects and deserialization, JavaScript files, and in Angular: other secrets in TypeScript, and interceptors that send the login token to other sites.
+Not checked yet: git history, the older `packages.config` format, passwords in YAML and Docker files, unsafe file paths, redirects and deserialization, JavaScript files, and login tokens in cookies that a script can read.
 
 ## Add a rule
 

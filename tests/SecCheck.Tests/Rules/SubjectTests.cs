@@ -36,7 +36,8 @@ public sealed class SubjectTests : IDisposable
                     }
                 }
                 """)
-            .With("web/a.ts", "localStorage.setItem('accessToken', t); el.innerHTML = article.body;")
+            .With("web/a.ts", "localStorage.setItem('accessToken', t); el.innerHTML = article.body; const apiKey = 's3cret-value';")
+            .With("web/b.ts", "const auth: HttpInterceptorFn = (req, next) => next(req.clone({ setHeaders: { Authorization: t } }));")
             .WithGit();
 
         var subjects = _folder.Scan([.. RuleSet.All]).Findings
@@ -50,6 +51,7 @@ public sealed class SubjectTests : IDisposable
                 "AUTH003 AllowAnyOrigin",
                 "AUTH004 AppController.Env",
                 "AUTH005 localStorage accessToken",
+                "AUTH006 auth",
                 "INJ001 Setup.Add DELETE users",
                 "INJ002 Setup.Add cmd",
                 "INJ003 innerHTML article.body",
@@ -57,6 +59,7 @@ public sealed class SubjectTests : IDisposable
                 "SEC002 GitHub token",
                 "SEC003 CreateAsync password",
                 "SEC003 Jwt:Key",
+                "SEC003 apiKey",
                 "SEC003 connection string",
                 "SEC003 dbPassword",
                 "SEC003 signing key",

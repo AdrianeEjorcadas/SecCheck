@@ -1,4 +1,3 @@
-using SecCheck.Rules.Secrets;
 using SecCheck.Scanning;
 
 namespace SecCheck.Rules.Browser;
@@ -6,9 +5,6 @@ namespace SecCheck.Rules.Browser;
 public sealed class TokenStorageRule : IRule
 {
     private static readonly HashSet<string> Storages = ["localStorage", "sessionStorage"];
-
-    /// <summary>These are made to be read by scripts, or give no access to an account.</summary>
-    private static readonly string[] HarmlessTokens = ["csrf", "xsrf", "push", "fcm", "device", "design", "theme"];
 
     public RuleInfo Info { get; } = new(
         "AUTH005",
@@ -42,10 +38,10 @@ public sealed class TokenStorageRule : IRule
     private static string? NameOfToken(ScriptValue key, IEnumerable<string> valueNames)
     {
         var text = key.Text.Replace(ScriptValue.Gap.ToString(), "");
-        if (IsToken(text))
+        if (BrowserNames.IsToken(text))
             return text;
 
-        return IsHarmless(text) ? null : key.OpenValues.Select(LastName).Concat(valueNames).FirstOrDefault(IsToken);
+        return BrowserNames.IsHarmless(text) ? null : key.OpenValues.Select(LastName).Concat(valueNames).FirstOrDefault(BrowserNames.IsToken);
     }
 
     private static IEnumerable<string> NamesIn(TypeScriptFile file, CodeRange value, ScriptValues values)
@@ -63,16 +59,6 @@ public sealed class TokenStorageRule : IRule
     /// </summary>
     private static string LastName(OpenValue value) =>
         value.Name.EndsWith("(...)", StringComparison.Ordinal) ? "" : value.Name.Split('.')[^1].Replace("()", "");
-
-    private static bool IsToken(string name)
-    {
-        var single = name.TrimEnd('s', 'S');
-        return (SecretNames.IsSecret(single) || single.EndsWith("jwt", StringComparison.OrdinalIgnoreCase))
-            && !IsHarmless(name);
-    }
-
-    private static bool IsHarmless(string name) =>
-        HarmlessTokens.Any(word => name.Contains(word, StringComparison.OrdinalIgnoreCase));
 
     private static IEnumerable<(string Storage, int Line, ScriptValue Key, CodeRange Value)> FindWrites(
         TypeScriptFile file, ScriptValues values)

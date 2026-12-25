@@ -24,6 +24,7 @@ public static class RuleSet
         new OpenCorsRule(),
         new DiagnosticEndpointRule(),
         new TokenStorageRule(),
+        new TokenInterceptorRule(),
         new SqlInjectionRule(),
         new CommandInjectionRule(),
         new UnsafeHtmlRule(),
@@ -40,7 +41,7 @@ public static class RuleSet
         "Passwords in YAML, Docker and other config files, unless they have a known token format",
         "SQL and commands that are built with StringBuilder or across several methods",
         "Unsafe file paths, redirects and deserialization",
-        "Angular: secrets in TypeScript, and interceptors that send the login token to other sites",
+        "Login tokens in cookies that a script can read",
         "JavaScript files, and scripts inside HTML files",
         "Logic flaws, such as user B reading user A's record"
     ];
