@@ -63,8 +63,11 @@ public sealed class CliTests : IDisposable
                     string password = "{{marker}}-3";
                     void M() { users.CreateAsync(admin, "{{marker}}-4"); Login("{{marker}}Password", "{{marker}}-5"); }
                     object K = new SymmetricSecurityKey(Encoding.UTF8.GetBytes("{{marker}}-6"));
+                    bool Is(string p) => Hash("{{marker}}Password") == "{{marker}}-10";
+                    string[] weak = { "{{marker}}Password", "{{marker}}-11" };
                 }
                 """)
+            .With("web/a.ts", $"const a = env.a || '{marker}Password' || '{marker}-12';")
             .With("App/appsettings.Broken.json", $$"""{ "Password": "{{marker}}-7", {{marker}}""")
             .With("App/.env", $"PASSWORD={marker}-8")
             .WithGit("App/.env")

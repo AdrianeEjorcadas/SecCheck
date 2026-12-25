@@ -10,6 +10,13 @@ public sealed class HardcodedSecretRule : IRule
     private static readonly HashSet<string> SettingMethods =
         ["UseSetting", "GetValue", "SetEnvironmentVariable", "Add", "TryAdd"];
 
+    /// <summary>Methods whose first text is the name of a setting.</summary>
+    private static readonly HashSet<string> ReadingMethods =
+    [
+        "GetValue", "GetRequiredValue", "GetSection", "GetRequiredSection", "GetConnectionString", "GetEnvironmentVariable",
+        "GetSecret"
+    ];
+
     public RuleInfo Info { get; } = new(
         "SEC003",
         "Secret written in code",
@@ -116,9 +123,9 @@ public sealed class HardcodedSecretRule : IRule
                 is SyntaxKind.CoalesceExpression or SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression =>
             SecretIn(binary.Left == literal ? binary.Right : binary.Left),
 
-        // { "Jwt:Key", "value" }
-        InitializerExpressionSyntax { Expressions: [LiteralExpressionSyntax key, var second] } when second == literal =>
-            SecretIn(key),
+        // { "Jwt:Key", "value" } in a dictionary. In a list, both texts are values.
+        InitializerExpressionSyntax { Expressions: [LiteralExpressionSyntax key, var second] } pair
+            when second == literal && pair.IsKind(SyntaxKind.ComplexElementInitializerExpression) => SecretKey(key),
 
         ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax call } list } argument =>
             SecretArgument(call, list.Arguments, argument),
@@ -141,19 +148,36 @@ public sealed class HardcodedSecretRule : IRule
 
         // UseSetting("Jwt:Key", "value") and GetValue("Jwt:Key", "fallback"). Only known methods, because the first
         // text is shown in the report, and in Login("...", "...") it could be a secret itself.
-        return method is not null && SettingMethods.Contains(method) ? SecretIn(arguments[0].Expression) : null;
+        return method is not null && SettingMethods.Contains(method) ? SecretKey(arguments[0].Expression) : null;
     }
 
     private static string? SecretIn(ExpressionSyntax expression) => expression switch
     {
         IdentifierNameSyntax identifier => Secret(identifier.Identifier.ValueText),
         MemberAccessExpressionSyntax member => Secret(member.Name.Identifier.ValueText),
-        LiteralExpressionSyntax { Token.Value: string setting } => SecretSetting(setting),
-        ElementAccessExpressionSyntax { ArgumentList.Arguments: [var key] } => SecretIn(key.Expression),
-        ImplicitElementAccessSyntax { ArgumentList.Arguments: [var key] } => SecretIn(key.Expression),
-        InvocationExpressionSyntax { ArgumentList.Arguments: [var key, ..] } => SecretIn(key.Expression),
+        ElementAccessExpressionSyntax { ArgumentList.Arguments: [var key] } => SecretKey(key.Expression),
+        ImplicitElementAccessSyntax { ArgumentList.Arguments: [var key] } => SecretKey(key.Expression),
+        InvocationExpressionSyntax { ArgumentList.Arguments: [var first, ..] } call => SecretIn(call, first.Expression),
         _ => null
     };
+
+    /// <summary>
+    /// For the place of a key, such as <c>configuration["Jwt:Key"]</c>. Only there is a text a name that can be shown.
+    /// Anywhere else it could be a secret itself.
+    /// </summary>
+    private static string? SecretKey(ExpressionSyntax key) =>
+        key is LiteralExpressionSyntax { Token.Value: string setting } ? SecretSetting(setting) : SecretIn(key);
+
+    /// <summary>
+    /// The name of the setting that a call reads. For another method, such as <c>Hash("text")</c>, only the method is named.
+    /// </summary>
+    private static string? SecretIn(InvocationExpressionSyntax call, ExpressionSyntax first)
+    {
+        var name = SecretKey(first);
+        return name is null || first is not LiteralExpressionSyntax || ReadingMethods.Contains(call.MethodName() ?? "")
+            ? name
+            : $"{call.MethodName() ?? "call"}(...)";
+    }
 
     private static string? Secret(string name) => SecretNames.IsSecret(name) ? name : null;
 

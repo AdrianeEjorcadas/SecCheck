@@ -49,20 +49,20 @@ public static partial class TypeScriptSecrets
         {
             // In a ? b : 'text' the text does not belong to b.
             case ":" when !At(index - 3).IsSymbol("?"):
-                return NameAt(index - 2);
+                return KeyAt(index - 2);
 
             case "=":
-                // name: string = 'text', and also name?: string and name!: string
-                if (At(index - 3).IsSymbol(":") && At(index - 2).Kind == TokenKind.Name)
-                    return NameAt(At(index - 4).Kind == TokenKind.Symbol && At(index - 4).Value is "?" or "!" ? index - 5 : index - 4);
-                return NameAt(index - 2);
+                // name: string = 'text', and also name?: string and name!: string. A type can be a text too.
+                if (At(index - 3).IsSymbol(":") && At(index - 2).Kind is TokenKind.Name or TokenKind.Text)
+                    return KeyAt(At(index - 4).Kind == TokenKind.Symbol && At(index - 4).Value is "?" or "!" ? index - 5 : index - 4);
+                return KeyAt(index - 2);
 
             case "??" or "||" or "??=" or "||=" or "==" or "===" or "!=" or "!==":
                 return NameAt(index - 2);
 
             // headers.set('X-Api-Key', 'text')
             case "," when At(index - 3).IsSymbol("(") && HeaderMethods.Contains(At(index - 4).Value ?? ""):
-                return NameAt(index - 2);
+                return At(index - 2).Kind is TokenKind.Name or TokenKind.Text ? At(index - 2).Value : null;
 
             default:
                 return null;
@@ -70,13 +70,23 @@ public static partial class TypeScriptSecrets
 
         TypeScriptToken At(int position) => position >= 0 ? tokens[position] : default;
 
-        // The last case is config['password'].
+        // name and config['password']. A text is only a name in the place of a key. Anywhere else it could be a secret itself.
         string? NameAt(int position) => At(position) switch
         {
-            { Kind: TokenKind.Name or TokenKind.Text } token => token.Value,
-            { Kind: TokenKind.Symbol, Value: "]" } when At(position - 1).Kind == TokenKind.Text => At(position - 1).Value,
+            { Kind: TokenKind.Name } token => token.Value,
+            { Kind: TokenKind.Symbol, Value: "]" } when At(position - 1).Kind == TokenKind.Text && At(position - 2).IsSymbol("[")
+                && (At(position - 3).IsSymbol("?.") || TypeScriptReader.EndsValue(tokens, position - 3)) => At(position - 1).Value,
             _ => null
         };
+
+        // Also 'api-key' and ['api-key'], where an object or a class gives a name to a value.
+        string? KeyAt(int position) =>
+            At(position).Kind == TokenKind.Text && StartsMember(position) ? At(position).Value
+            : At(position).IsSymbol("]") && At(position - 1).Kind == TokenKind.Text && At(position - 2).IsSymbol("[")
+                && StartsMember(position - 2) ? At(position - 1).Value
+            : NameAt(position);
+
+        bool StartsMember(int position) => At(position - 1) is { Kind: TokenKind.Symbol, Value: "{" or "}" or "," or ";" };
     }
 
     [GeneratedRegex(@"^(Bearer|Basic)\s+(?<value>\S+)$", RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture)]

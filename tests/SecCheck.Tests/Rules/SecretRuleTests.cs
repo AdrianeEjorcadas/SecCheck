@@ -119,6 +119,29 @@ public sealed class SecretRuleTests : IDisposable
     }
 
     [Theory]
+    [InlineData("""void M() { var key = config["Jwt:Key"] ?? "s3cret-value"; }""", "Jwt:Key")]
+    [InlineData("""void M() { var key = config.GetValue<string>("Jwt:Key") ?? "s3cret-value"; }""", "Jwt:Key")]
+    [InlineData("""void M() { var key = Environment.GetEnvironmentVariable("JWT_KEY") ?? "s3cret-value"; }""", "JWT_KEY")]
+    [InlineData("""object D = new Dictionary<string, string> { { "Jwt:Key", "s3cret-value" } };""", "Jwt:Key")]
+    [InlineData("""bool M(string password) => Hash(password) == "5e884898da28";""", "password")]
+    public void Name_of_a_setting_is_shown(string member, string subject) =>
+        Assert.Equal(subject, Assert.Single(ScanCode(member)).Subject);
+
+    [Theory]
+    [InlineData("""bool M(string p) => Hash("Leaked9Password") == "5e884898da28";""", "Hash(...)")]
+    [InlineData("""string M() => settings.Own("Leaked9Password") ?? "s3cret-value";""", "Own(...)")]
+    [InlineData("""string[] weak = { "Leaked9Password", "Welcome123!" };""", null)]
+    [InlineData("""object weak = new List<string> { "Leaked9Password", "Welcome123!" };""", null)]
+    [InlineData("""bool same = "Leaked9Password" == "Welcome123!";""", null)]
+    public void Text_that_could_be_a_secret_is_not_shown_as_a_name(string member, string? subject)
+    {
+        var finding = ScanCode(member).SingleOrDefault();
+
+        Assert.Equal(subject, finding?.Subject);
+        Assert.DoesNotContain("Leaked", finding?.Message ?? "");
+    }
+
+    [Theory]
     [InlineData("""const string ResetPassword = "reset-password";""")]
     [InlineData("""const string AccessToken = "access_token";""")]
     [InlineData("""string Password { get; set; } = "";""")]
@@ -129,6 +152,7 @@ public sealed class SecretRuleTests : IDisposable
     [InlineData("""object K = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(config.GetSection("Jwt:Key").Value!));""")]
     [InlineData("""object K = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(config.GetValue<string>("Jwt:Key")!));""")]
     [InlineData("""void M() { options.UseNpgsql($"Host=x;Password={password}"); }""")]
+    [InlineData("""object Texts = new Dictionary<string, string> { { nameof(ResetPassword), "reset-password-v2" } };""")]
     [InlineData("""// string password = "s3cret-value";""")]
     public void Code_without_a_hardcoded_secret_is_not_reported(string member) => Assert.Empty(ScanCode(member));
 
