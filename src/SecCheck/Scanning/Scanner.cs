@@ -44,6 +44,6 @@ public static class Scanner
         if (context.Projects.Count == 0)
             context.AddLimit("No .csproj was found, so there may be no .NET code to check here");
         foreach (var file in context.Files.Where(f => f.Name.Equals("angular.json", StringComparison.OrdinalIgnoreCase)))
-            context.AddLimit($"{file.RelativePath}: this Angular app was only checked for known token formats");
+            context.AddLimit($"{file.RelativePath}: the code of this Angular app was only checked for known token formats");
     }
 }

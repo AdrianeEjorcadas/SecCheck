@@ -86,9 +86,4 @@ public sealed class UnsupportedFrameworkRuleTests : IDisposable
 
     private ScanResult Scan(DateTime? today = null) =>
         _folder.Scan(new UnsupportedFrameworkRule(new SavedData(), new FixedTime(today ?? new DateTime(2026, 12, 25))));
-
-    private sealed class FixedTime(DateTime today) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => new(today, TimeSpan.Zero);
-    }
 }

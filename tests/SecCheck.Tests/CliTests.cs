@@ -135,10 +135,13 @@ public sealed class CliTests : IDisposable
     [Fact]
     public void Nothing_connects_without_online()
     {
+        _folder.With("web/package.json", """{ "dependencies": { "@angular/core": "^20.0.0" } }""");
+
         var code = Cli.Run([_folder.Root], _output, _error, useColour: false, () => throw new InvalidOperationException());
 
         Assert.Equal(0, code);
-        Assert.Contains("Add --online", _output.ToString());
+        foreach (var part in (string[])["NuGet packages", ".NET versions", "npm packages", "Angular versions"])
+            Assert.Matches($"{part} were not checked .*Add --online", _output.ToString());
     }
 
     [Fact]
@@ -168,9 +171,12 @@ public sealed class CliTests : IDisposable
     [Fact]
     public void A_failed_download_gives_2()
     {
+        _folder.With("web/package.json", """{ "dependencies": { "@angular/core": "^20.0.0" } }""")
+            .With("web/package-lock.json", """{ "packages": { "node_modules/@angular/core": { "version": "20.0.0" } } }""");
+
         Assert.Equal(2, Cli.Run([_folder.Root, "--online"], _output, _error, useColour: false, () => new NoConnection()));
-        Assert.Contains("[FAILED] PKG001 did not run", _output.ToString());
-        Assert.Contains("[FAILED] PKG002 did not run", _output.ToString());
+        foreach (var rule in (string[])["PKG001", "PKG002", "PKG003", "PKG004"])
+            Assert.Contains($"[FAILED] {rule} did not run", _output.ToString());
     }
 
     private int Run(params string[] args) => Cli.Run(args, _output, _error, useColour: false);

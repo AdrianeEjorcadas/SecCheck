@@ -12,7 +12,7 @@ dotnet run --project src/SecCheck -- <folder> --json report.json --fail-on mediu
 | Option | Meaning |
 |---|---|
 | `--fail-on` | Lowest severity that gives exit code 1: `critical`, `high` (default), `medium`, `low` or `none` |
-| `--online` | Also check NuGet packages and .NET versions. Run `dotnet restore` first |
+| `--online` | Also check NuGet and npm packages, and .NET and Angular versions. Run `dotnet restore` first |
 | `--json` | Also write the report to a JSON file, for scripts |
 | `--html` | Also write the report to an HTML file, to read or print |
 | `--sarif` | Also write the report to a SARIF 2.1.0 file, for GitHub code scanning and editors |
@@ -46,16 +46,27 @@ In SARIF, Critical and High both become `error`, Medium becomes `warning` and Lo
 | AUTH004 | Public diagnostic endpoint, such as `env-check` | High |
 | PKG001 | NuGet package with a known vulnerability, also when another package brings it in. Needs `--online` | From the advisory, but Low in test projects |
 | PKG002 | .NET version without security updates. Needs `--online` | Medium, but Low in test projects |
+| PKG003 | npm package with a known vulnerability, also when another package brings it in. Needs `--online` | From the advisory, but Low when only used for development |
+| PKG004 | Angular version without security updates. Needs `--online` | Medium |
 
 Reports never contain the value of a secret, and `.env` files are never opened.
 
 ## What `--online` does
 
-It downloads two public lists and compares them on your computer: the known vulnerabilities from nuget.org, and the support dates of .NET from Microsoft. It sends nothing about the project. If a download fails, the exit code is 2.
+| Check | Source | What it sends |
+|---|---|---|
+| NuGet packages | List of vulnerabilities from nuget.org, compared on your computer | Nothing about the project |
+| .NET versions | List of support dates from Microsoft | Nothing about the project |
+| npm packages | `npm audit`, because npm has no list to download | **Names and versions of your npm packages**, to npmjs.org |
+| Angular versions | List of support dates from endoflife.date, a community site | Nothing about the project |
+
+If one of them fails, the exit code is 2.
 
 - Packages that come with other packages are only known after `dotnet restore`. SecCheck reads the result, `obj/project.assets.json`, and does not run any command itself, because that would also run code from the scanned project. Without a current restore it checks only the packages in the project file, and says so.
 - Some old packages, such as `System.Net.Http` 4.3.0, are vulnerable on paper, but .NET uses its own newer copy. These are listed under "Not checked" instead. This needs the .NET SDK.
 - The project's own package sources are not asked, so vulnerabilities in private packages are not found.
+- `npm audit` runs in a temporary folder with a lock file that holds only names and versions, so it never sees your project or its `.npmrc`. Packages that `package-lock.json` says are from somewhere else than npmjs.org are left out, and the report says how many.
+- npm packages need a `package-lock.json` from npm 7 or newer. Yarn and pnpm lock files are not read.
 
 ## Ignore a finding
 
@@ -84,10 +95,10 @@ Some findings are on purpose. Put a `seccheck.json` in the folder that you scan,
 
 Every report ends with what was **not** checked. "No findings" does not prove that an app is secure. The biggest gap is logic, such as user B reading user A's record: that needs a person or an integration test.
 
-Not checked yet: git history, npm packages, the older `packages.config` format, passwords in YAML and Docker files, minimal API endpoints, injection, and Angular code.
+Not checked yet: git history, the older `packages.config` format, passwords in YAML and Docker files, minimal API endpoints, injection, and Angular code.
 
 ## Add a rule
 
 1. Write a class that implements `IRule` in `src/SecCheck/Rules/`. Never put a secret's value in the subject or the message, and keep the subject stable, because ignore files contain it.
-2. Add it to `RuleSet.All`.
+2. Add it to `RuleSet.Create`.
 3. Test a vulnerable case, a safe case and a case that only looks vulnerable. `TestFolder` creates the project to scan.

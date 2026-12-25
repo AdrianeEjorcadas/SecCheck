@@ -5,6 +5,18 @@ namespace SecCheck.Tests;
 /// <summary>Small copies of the real lists, in the same format, so that no test needs the internet.</summary>
 public sealed class SavedData : IOnlineData
 {
+    /// <summary>What the last scan sent to npm.</summary>
+    public string? SentToNpm { get; private set; }
+
+    /// <summary>The "vulnerabilities" that npm answers with.</summary>
+    public string NpmAnswer { get; init; } = "";
+
+    public string AuditNpm(string packageLock)
+    {
+        SentToNpm = packageLock;
+        return $$"""{ "auditReportVersion": 2, "vulnerabilities": { {{NpmAnswer}} } }""";
+    }
+
     public string Download(string address) => address switch
     {
         "https://api.nuget.org/v3/index.json" => """
@@ -32,11 +44,20 @@ public sealed class SavedData : IOnlineData
               { "channel-version": "9.0", "release-type": "sts", "support-phase": "eol", "eol-date": "2026-11-10" },
               { "channel-version": "3.1", "release-type": "lts", "support-phase": "eol", "eol-date": "2022-12-13" } ] }
             """,
+        "https://endoflife.date/api/angular.json" => """
+            [
+              { "cycle": "23", "releaseDate": "2027-06-01", "eol": false },
+              { "cycle": "22", "releaseDate": "2026-06-03", "eol": "2028-06-30" },
+              { "cycle": "21", "releaseDate": "2025-11-19", "eol": "2027-06-30" },
+              { "cycle": "20", "releaseDate": "2025-05-28", "eol": "2026-11-28" } ]
+            """,
         _ => throw new InvalidOperationException($"No saved copy of {address}")
     };
 }
 
 public sealed class NoConnection : IOnlineData
 {
-    public string Download(string address) => throw new OnlineDataException(address, new HttpRequestException());
+    public string Download(string address) => throw new OnlineDataException($"Could not download {address}");
+
+    public string AuditNpm(string packageLock) => throw new OnlineDataException("npm is not installed");
 }

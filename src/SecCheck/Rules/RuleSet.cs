@@ -22,14 +22,15 @@ public static class RuleSet
         new OpenCorsRule(),
         new DiagnosticEndpointRule(),
         new VulnerablePackageRule(online, FrameworkPackages.OfThisComputer()),
-        new UnsupportedFrameworkRule(online, TimeProvider.System)
+        new UnsupportedFrameworkRule(online, TimeProvider.System),
+        new VulnerableNpmPackageRule(online),
+        new UnsupportedAngularRule(online, TimeProvider.System)
     ];
 
     /// <summary>Shown in every report, so that "no findings" is not read as "secure".</summary>
     public static IReadOnlyList<string> NotCovered { get; } =
     [
         "Git history: a secret that was committed and later deleted",
-        "Vulnerable npm packages",
         "Passwords in YAML, Docker and other config files, unless they have a known token format",
         "Minimal API endpoints (MapGet, MapPost and similar)",
         "SQL injection and command injection",
