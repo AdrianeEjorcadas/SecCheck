@@ -21,6 +21,8 @@ public sealed class GitInfo
     private static readonly StringComparer PathComparer =
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
+    private static readonly string? Program = InstalledProgram.Find("git");
+
     private readonly Dictionary<string, string?> _repositoryByFolder = new(PathComparer);
     private readonly Dictionary<string, HashSet<string>?> _trackedByRepository = new(PathComparer);
     private readonly Dictionary<string, GitStatus> _statusByFile = new(PathComparer);
@@ -75,7 +77,10 @@ public sealed class GitInfo
 
     private static (int ExitCode, string Output)? Run(string repository, params string[] arguments)
     {
-        var start = new ProcessStartInfo("git")
+        if (Program is null)
+            return null;
+
+        var start = new ProcessStartInfo(Program)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -98,7 +103,7 @@ public sealed class GitInfo
         }
         catch (Win32Exception)
         {
-            return null; // Git is not installed.
+            return null; // The file is there, but cannot be started.
         }
     }
 }
