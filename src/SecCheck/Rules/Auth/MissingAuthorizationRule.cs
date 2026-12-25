@@ -16,12 +16,12 @@ public sealed class MissingAuthorizationRule : IRule
         "Endpoint without a decision about login",
         "ASP.NET Core leaves an endpoint open to everyone unless something says otherwise.",
         "Require a login everywhere with SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser()"
-            + ".Build()), and mark only the public endpoints with [AllowAnonymous]. A forgotten attribute then closes "
-            + "an endpoint instead of opening it.");
+            + ".Build()), and mark only the public endpoints with [AllowAnonymous] or .AllowAnonymous(). If you forget it, "
+            + "the endpoint is then closed instead of open.");
 
     public IEnumerable<Finding> Check(ScanContext context)
     {
-        foreach (var endpoint in EndpointFinder.Find(context))
+        foreach (var endpoint in EndpointFinder.Find(context).Where(endpoint => !endpoint.IsDescription))
         {
             if (Judge(endpoint) is var (severity, problem))
                 yield return new Finding(
@@ -32,12 +32,16 @@ public sealed class MissingAuthorizationRule : IRule
 
     private static (Severity, string)? Judge(Endpoint endpoint) => endpoint.Access switch
     {
+        Access.AuthorizeIgnored or Access.Undecided when endpoint.IsDevelopmentOnly =>
+            (Severity.Low, "is open to everyone, but only in development"),
+        Access.AuthorizeIgnored when endpoint.IsMinimal =>
+            (Severity.High, "requires a login, but AllowAnonymous on a group around it switches that off"),
         Access.AuthorizeIgnored =>
             (Severity.High, "has [Authorize], but [AllowAnonymous] on the controller switches it off"),
         Access.Undecided when endpoint.HasCommentedAuthorize =>
-            (Severity.High, "is open to everyone, because its [Authorize] is commented out"),
+            (Severity.High, $"is open to everyone, because its {(endpoint.IsMinimal ? "RequireAuthorization" : "[Authorize]")} is commented out"),
         Access.Undecided when IsUsuallyPublic(endpoint) =>
-            (Severity.Low, "is probably public on purpose. Add [AllowAnonymous] to show that"),
+            (Severity.Low, $"is probably public on purpose. Add {(endpoint.IsMinimal ? ".AllowAnonymous()" : "[AllowAnonymous]")} to show that"),
         Access.Undecided => (Severity.High, "is open to everyone"),
         _ => null
     };

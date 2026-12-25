@@ -24,13 +24,16 @@ internal static class GlobalPolicy
     private static readonly string[] ControllerMappings =
         ["MapControllers", "MapControllerRoute", "MapDefaultControllerRoute"];
 
-    public static GlobalPolicyState Find(IEnumerable<CSharpFile> files) => files
+    /// <param name="forControllers">
+    /// Some settings only protect controllers. Minimal endpoints next to them stay open.
+    /// </param>
+    public static GlobalPolicyState Find(IEnumerable<CSharpFile> files, bool forControllers) => files
         .SelectMany(file => file.Root.DescendantNodes())
-        .Select(StateOf)
+        .Select(node => StateOf(node, forControllers))
         .DefaultIfEmpty(GlobalPolicyState.None)
         .Max();
 
-    private static GlobalPolicyState StateOf(SyntaxNode node) => node switch
+    private static GlobalPolicyState StateOf(SyntaxNode node, bool forControllers) => node switch
     {
         // options.FallbackPolicy = policy
         AssignmentExpressionSyntax assignment when assignment.Left.MemberName() == "FallbackPolicy" =>
@@ -39,6 +42,7 @@ internal static class GlobalPolicy
         InvocationExpressionSyntax call => call.MethodName() switch
         {
             "SetFallbackPolicy" when call.ArgumentList.Arguments is [var policy] => Judge(policy.Expression),
+            _ when !forControllers => GlobalPolicyState.None,
             "RequireAuthorization" when call.CallChain().Intersect(ControllerMappings).Any() =>
                 GlobalPolicyState.RequiresLogin,
             // app.MapGroup("/api").RequireAuthorization().MapControllers()
