@@ -7,6 +7,9 @@ namespace SecCheck.Rules.Secrets;
 
 public sealed class HardcodedSecretRule : IRule
 {
+    /// <summary>Stands for a value in an interpolated string that is only known when the app runs.</summary>
+    private const char Unknown = '\0';
+
     private static readonly HashSet<string> SettingMethods =
         ["UseSetting", "GetValue", "SetEnvironmentVariable", "Add", "TryAdd"];
 
@@ -16,6 +19,14 @@ public sealed class HardcodedSecretRule : IRule
         "GetValue", "GetRequiredValue", "GetSection", "GetRequiredSection", "GetConnectionString", "GetEnvironmentVariable",
         "GetSecret"
     ];
+
+    /// <summary>Classes that get a secret, with its place in the constructor.</summary>
+    private static readonly Dictionary<string, (int Index, string What)> Credentials = new()
+    {
+        ["NetworkCredential"] = (1, "password"), ["ClientSecretCredential"] = (2, "secret"),
+        ["BasicAWSCredentials"] = (1, "secret key"), ["StorageSharedKeyCredential"] = (1, "key"),
+        ["AzureKeyCredential"] = (0, "key"), ["ApiKeyCredential"] = (0, "key")
+    };
 
     public RuleInfo Info { get; } = new(
         "SEC003",
@@ -72,66 +83,112 @@ public sealed class HardcodedSecretRule : IRule
 
     public static IEnumerable<FoundSecret> Find(CompilationUnitSyntax root)
     {
-        foreach (var literal in root.DescendantNodes().OfType<LiteralExpressionSyntax>())
+        foreach (var expression in root.DescendantNodes().OfType<ExpressionSyntax>())
         {
-            var value = literal.Token.ValueText;
-            if (literal.IsKind(SyntaxKind.StringLiteralExpression)
-                && !TokenFormats.IsMatch(value) // SEC002 reports these.
-                && Describe(literal) is var (subject, description))
+            if (TextOf(expression) is { } value
+                && Describe(expression, value) is var (subject, description)
+                && !TokenFormats.IsMatch(value)) // SEC002 reports these.
                 yield return new FoundSecret(
-                    subject, description, CSharpFile.LineOf(literal), SecretValues.PasswordIn(value) ?? value);
+                    subject, description, CSharpFile.LineOf(expression), SecretValues.PasswordIn(value) ?? value);
         }
     }
 
-    private static (string Subject, string Description)? Describe(LiteralExpressionSyntax literal)
+    /// <summary>The text of <c>"text"</c>, <c>"text"u8</c> and <c>$"text"</c>, or null for something else.</summary>
+    private static string? TextOf(ExpressionSyntax expression) => expression switch
     {
-        var value = literal.Token.ValueText;
-        if (SecretValues.ContainsPassword(value))
+        LiteralExpressionSyntax literal when literal.Kind()
+            is SyntaxKind.StringLiteralExpression or SyntaxKind.Utf8StringLiteralExpression => literal.Token.ValueText,
+        InterpolatedStringExpressionSyntax text => string.Concat(text.Contents.Select(part =>
+            part is InterpolatedStringTextSyntax fixedPart ? fixedPart.TextToken.ValueText : Unknown.ToString())),
+        _ => null
+    };
+
+    private static (string Subject, string Description)? Describe(ExpressionSyntax text, string value)
+    {
+        if (SecretValues.PasswordIn(value) is { } password && !password.Contains(Unknown))
             return ("connection string", "A connection string or address contains a password");
-        if (IsSigningKey(literal) && !SecretValues.IsPlaceholder(value))
+        if (value.Contains(Unknown) || SecretValues.IsPlaceholder(value))
+            return null;
+
+        var result = WithConversions(text);
+        if (IsSigningKey(result))
             return ("signing key", "A signing key is created from a fixed text");
-        return SecretValues.LooksLikeSecret(value) && TargetOf(literal) is { } name
+        return SecretValues.LooksLikeSecret(value) && TargetOf(result) is { } name
             ? (name, $"\"{name}\" has a fixed value")
             : null;
     }
 
     /// <summary>
-    /// True for <c>new SymmetricSecurityKey(Encoding.UTF8.GetBytes("text"))</c>. The text must be converted directly:
-    /// in <c>GetBytes(configuration.GetValue("Jwt:Key"))</c> it is only the name of a setting.
+    /// The whole expression that only passes the text on, such as <c>Encoding.UTF8.GetBytes("text")</c>. Not
+    /// <c>GetValue("Jwt:Key")</c>: there the text is the name of a setting.
     /// </summary>
-    private static bool IsSigningKey(LiteralExpressionSyntax literal) =>
-        literal.Parent is ArgumentSyntax
+    private static ExpressionSyntax WithConversions(ExpressionSyntax text)
+    {
+        while (true)
         {
-            Parent.Parent: InvocationExpressionSyntax
+            ExpressionSyntax? around = text.Parent switch
             {
-                Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "GetBytes" or "FromBase64String" },
-                Parent: ArgumentSyntax { Parent.Parent: ObjectCreationExpressionSyntax creation }
-            }
+                ParenthesizedExpressionSyntax parentheses => parentheses,
+                ConditionalExpressionSyntax choice when choice.Condition != text => choice,
+                ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax call }
+                    when call.Expression is MemberAccessExpressionSyntax
+                        { Name.Identifier.ValueText: "GetBytes" or "FromBase64String" } => call,
+                MemberAccessExpressionSyntax
+                    { Name.Identifier.ValueText: "ToArray" or "ToCharArray", Parent: InvocationExpressionSyntax call } => call,
+                _ => null
+            };
+            if (around is null)
+                return text;
+            text = around;
         }
-        && creation.Type.ToString().EndsWith("SymmetricSecurityKey", StringComparison.Ordinal);
+    }
 
-    /// <summary>The name of the secret that the literal is the value of, or null when it is not one.</summary>
-    private static string? TargetOf(LiteralExpressionSyntax literal) => literal.Parent switch
+    /// <summary>True for the argument of <c>new SymmetricSecurityKey(...)</c>.</summary>
+    private static bool IsSigningKey(ExpressionSyntax value) =>
+        value.Parent is ArgumentSyntax { Parent.Parent: ObjectCreationExpressionSyntax creation }
+        && creation.Type.SimpleName().EndsWith("SymmetricSecurityKey", StringComparison.Ordinal);
+
+    /// <summary>The name of the secret that this is the value of, or null when it is not one.</summary>
+    private static string? TargetOf(ExpressionSyntax value) => value.Parent switch
     {
         EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax variable } => Secret(variable.Identifier.ValueText),
         EqualsValueClauseSyntax { Parent: PropertyDeclarationSyntax property } => Secret(property.Identifier.ValueText),
         EqualsValueClauseSyntax { Parent: ParameterSyntax parameter } => Secret(parameter.Identifier.ValueText),
-        AssignmentExpressionSyntax assignment when assignment.Right == literal => SecretIn(assignment.Left),
+        AssignmentExpressionSyntax assignment when assignment.Right == value => SecretIn(assignment.Left),
 
         // configuration["Jwt:Key"] ?? "fallback", and password == "backdoor"
         BinaryExpressionSyntax binary when binary.Kind()
                 is SyntaxKind.CoalesceExpression or SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression =>
-            SecretIn(binary.Left == literal ? binary.Right : binary.Left),
+            SecretIn(binary.Left == value ? binary.Right : binary.Left),
 
         // { "Jwt:Key", "value" } in a dictionary. In a list, both texts are values.
         InitializerExpressionSyntax { Expressions: [LiteralExpressionSyntax key, var second] } pair
-            when second == literal && pair.IsKind(SyntaxKind.ComplexElementInitializerExpression) => SecretKey(key),
+            when second == value && pair.IsKind(SyntaxKind.ComplexElementInitializerExpression) => SecretKey(key),
 
         ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax call } list } argument =>
             SecretArgument(call, list.Arguments, argument),
         ArgumentSyntax { NameColon.Name.Identifier.ValueText: var name } => Secret(name),
+        ArgumentSyntax { Parent: ArgumentListSyntax { Parent: ObjectCreationExpressionSyntax creation } list } argument
+            when Credentials.TryGetValue(creation.Type.SimpleName(), out var secret)
+                && list.Arguments.IndexOf(argument) == secret.Index => $"{creation.Type.SimpleName()} {secret.What}",
+
+        ArrowExpressionClauseSyntax or ReturnStatementSyntax => SecretFrom(value.Parent),
         _ => null
     };
+
+    /// <summary>
+    /// The property or method that gives this back, such as <c>DbPassword</c> or <c>GetPasswordAsync</c>. A lambda in it
+    /// gives its value to something else.
+    /// </summary>
+    private static string? SecretFrom(SyntaxNode result) =>
+        result.Ancestors().FirstOrDefault(node =>
+            node is MemberDeclarationSyntax or LocalFunctionStatementSyntax or AnonymousFunctionExpressionSyntax) switch
+        {
+            PropertyDeclarationSyntax property => Secret(property.Identifier.ValueText),
+            MethodDeclarationSyntax method => Secret(SyntaxHelpers.WithoutSuffix(method.Identifier.ValueText, "Async")),
+            LocalFunctionStatementSyntax method => Secret(SyntaxHelpers.WithoutSuffix(method.Identifier.ValueText, "Async")),
+            _ => null
+        };
 
     private static string? SecretArgument(
         InvocationExpressionSyntax call, SeparatedSyntaxList<ArgumentSyntax> arguments, ArgumentSyntax argument)
