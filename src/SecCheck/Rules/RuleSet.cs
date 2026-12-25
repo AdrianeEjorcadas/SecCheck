@@ -1,12 +1,17 @@
+using SecCheck.Online;
 using SecCheck.Rules.Auth;
+using SecCheck.Rules.Dependencies;
 using SecCheck.Rules.Secrets;
 
 namespace SecCheck.Rules;
 
 public static class RuleSet
 {
+    /// <summary>Every rule, without network access. The rules that need it then only say that they did not run.</summary>
+    public static IReadOnlyList<IRule> All { get; } = Create(online: null);
+
     /// <summary>Every rule that a scan runs. A new rule is a new class and one line here.</summary>
-    public static IReadOnlyList<IRule> All { get; } =
+    public static IReadOnlyList<IRule> Create(IOnlineData? online) =>
     [
         new AppSettingsSecretRule(),
         new KnownTokenRule(),
@@ -15,14 +20,16 @@ public static class RuleSet
         new MissingAuthorizationRule(),
         new JwtValidationRule(),
         new OpenCorsRule(),
-        new DiagnosticEndpointRule()
+        new DiagnosticEndpointRule(),
+        new VulnerablePackageRule(online, FrameworkPackages.OfThisComputer()),
+        new UnsupportedFrameworkRule(online, TimeProvider.System)
     ];
 
     /// <summary>Shown in every report, so that "no findings" is not read as "secure".</summary>
     public static IReadOnlyList<string> NotCovered { get; } =
     [
         "Git history: a secret that was committed and later deleted",
-        "Vulnerable NuGet and npm packages",
+        "Vulnerable npm packages",
         "Passwords in YAML, Docker and other config files, unless they have a known token format",
         "Minimal API endpoints (MapGet, MapPost and similar)",
         "SQL injection and command injection",
