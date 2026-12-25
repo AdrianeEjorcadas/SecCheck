@@ -45,6 +45,7 @@ In SARIF, Critical and High both become `error`, Medium becomes `warning` and Lo
 | AUTH003 | CORS open to every website | High with credentials, otherwise Medium; Low when only for development |
 | AUTH004 | Public diagnostic endpoint, such as `env-check` | High |
 | INJ001 | SQL whose text contains a value, instead of a parameter | High, but Low in test projects |
+| INJ002 | Command whose text contains a value | High for a shell such as `cmd` or `bash`, Medium for the argument text of another program; Low in test projects |
 | PKG001 | NuGet package with a known vulnerability, also when another package brings it in. Needs `--online` | From the advisory, but Low in test projects |
 | PKG002 | .NET version without security updates. Needs `--online` | Medium, but Low in test projects |
 | PKG003 | npm package with a known vulnerability, also when another package brings it in. Needs `--online` | From the advisory, but Low when only used for development |
@@ -54,7 +55,7 @@ Reports never contain the value of a secret, and `.env` files are never opened.
 
 ## How the injection rules decide
 
-INJ001 looks for SQL text and not for database calls, because the text is often built in one method and run by another. It follows variables inside one method, and constants in the whole project.
+INJ001 looks for SQL text and not for database calls, because the text is often built in one method and run by another. Both rules follow variables inside one method, and constants in the whole project.
 
 - They cannot see who controls a value, so some findings are harmless, such as a date that your own method returns as text. A parameter is still the better choice there.
 - Fixed texts, and values that are visibly a number, a date or a `Guid`, are not reported. Neither are the EF Core methods that make parameters, such as `FromSql($"...")`.
