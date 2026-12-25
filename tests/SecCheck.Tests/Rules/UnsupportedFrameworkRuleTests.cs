@@ -1,5 +1,5 @@
 using SecCheck.Rules;
-using SecCheck.Rules.Packages;
+using SecCheck.Rules.Dependencies;
 using SecCheck.Scanning;
 
 namespace SecCheck.Tests.Rules;

@@ -1,6 +1,6 @@
 using SecCheck.Online;
 using SecCheck.Rules.Auth;
-using SecCheck.Rules.Packages;
+using SecCheck.Rules.Dependencies;
 using SecCheck.Rules.Secrets;
 
 namespace SecCheck.Rules;
