@@ -25,16 +25,21 @@ public sealed class KnownTokenRule : IRule
             if (context.ReadText(file) is not { } text)
                 continue;
 
-            foreach (var (name, position) in TokenFormats.Find(text))
+            foreach (var secret in Find(text))
             {
                 var (severity, exposure) = Exposure.Of(file, context);
-                var line = text.AsSpan(0, position).Count('\n') + 1;
-                yield return new Finding(Info, severity, file, line, name, $"Looks like a {name}, and {exposure}");
+                yield return new Finding(
+                    Info, severity, file, secret.Line, secret.Subject, $"{secret.Description}, and {exposure}");
             }
         }
     }
 
-    private static bool IsText(SourceFile file) =>
+    public static IEnumerable<FoundSecret> Find(string text) =>
+        from token in TokenFormats.Find(text)
+        let line = text.AsSpan(0, token.Position).Count('\n') + 1
+        select new FoundSecret(token.Name, $"Looks like a {token.Name}", line, token.Value);
+
+    public static bool IsText(SourceFile file) =>
         Extensions.Contains(Path.GetExtension(file.Name))
         || file.Name.StartsWith("Dockerfile", StringComparison.OrdinalIgnoreCase);
 }

@@ -1,6 +1,6 @@
 # SecCheck
 
-A command-line security checker for .NET and Angular projects. It reads source code only: it never runs, builds or changes the project, and it makes no network calls unless you add `--online`.
+A command-line security checker for .NET and Angular projects. It reads source code and git history only: it never runs, builds or changes the project, and it makes no network calls unless you add `--online`.
 
 ## Use
 
@@ -13,6 +13,7 @@ dotnet run --project src/SecCheck -- <folder> --json report.json --fail-on mediu
 |---|---|
 | `--fail-on` | Lowest severity that gives exit code 1: `critical`, `high` (default), `medium`, `low` or `none` |
 | `--online` | Also check NuGet and npm packages, and .NET and Angular versions. Run `dotnet restore` first |
+| `--no-history` | Do not look for deleted secrets in the git history |
 | `--json` | Also write the report to a JSON file, for scripts |
 | `--html` | Also write the report to an HTML file, to read or print |
 | `--sarif` | Also write the report to a SARIF 2.1.0 file, for GitHub code scanning and editors |
@@ -40,6 +41,7 @@ In SARIF, Critical and High both become `error`, Medium becomes `warning` and Lo
 | SEC002 | Known token formats and private keys in text files | Same as SEC001 |
 | SEC003 | Secret written in C# or TypeScript | Same as SEC001, but at least High in an Angular app, because every visitor gets the code; Low in C# test projects |
 | SEC004 | `.env` file that git tracks or does not ignore | Critical or Medium |
+| SEC005 | Secret or `.env` file that is in an old commit, but not in the current files | Critical if it was pushed, otherwise High; Low in C# test projects |
 | AUTH001 | Endpoint without a decision about login: no `[Authorize]`, `[AllowAnonymous]` or global policy. Covers controllers and minimal APIs (`MapGet` and similar) | High, or Low for usual public endpoints such as login, and for endpoints that only exist in development |
 | AUTH002 | JWT validation switched off | High; Medium for `RequireHttpsMetadata`; Low when only for development or for reading an expired token |
 | AUTH003 | CORS open to every website | High with credentials, otherwise Medium; Low when only for development |
@@ -55,6 +57,16 @@ In SARIF, Critical and High both become `error`, Medium becomes `warning` and Lo
 | PKG004 | Angular version without security updates. Needs `--online` | Medium |
 
 Reports never contain the value of a secret, and `.env` files are never opened.
+
+## How the git history is checked
+
+SEC005 uses the same checks as SEC001, SEC002 and SEC003 on every old version of every file: on all branches and tags, and in the latest stash. It compares values in memory and never writes them anywhere. A value that is still in the current files is left to the other rules.
+
+- Change the secret at its provider. Then ignore the finding, with the change as the reason. The subject contains the commit, such as `Smtp:Password in 1a2b3c4`, so a new leak with the same name is still reported.
+- "Pushed" means that a remote branch on your computer has the commit. SecCheck does not ask the remote.
+- `.env` files are found by name, and their old versions are not read either.
+- Deleted branches, older stashes, forks and commit messages are not checked.
+- Many build servers copy only the newest commit. The report says so. In GitHub Actions, set `fetch-depth: 0` to get everything, also because the commit in the subject can be a different one otherwise.
 
 ## How minimal endpoints are judged
 
@@ -126,7 +138,7 @@ Some findings are on purpose. Put a `seccheck.json` in the folder that you scan,
 
 Every report ends with what was **not** checked. "No findings" does not prove that an app is secure. The biggest gap is logic, such as user B reading user A's record: that needs a person or an integration test.
 
-Not checked yet: git history, the older `packages.config` format, passwords in YAML and Docker files, unsafe file paths, redirects and deserialization, JavaScript files, and login tokens in cookies that a script can read.
+Not checked yet: the older `packages.config` format, passwords in YAML and Docker files, unsafe file paths, redirects and deserialization, JavaScript files, and login tokens in cookies that a script can read.
 
 ## Add a rule
 

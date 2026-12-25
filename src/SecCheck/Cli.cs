@@ -25,6 +25,7 @@ public static class Cli
         {
             Description = "Also check packages, .NET and Angular versions. Sends the names and versions of npm packages to npmjs.org"
         };
+        var noHistory = new Option<bool>("--no-history") { Description = "Do not look for deleted secrets in the git history" };
         var json = new Option<FileInfo?>("--json") { Description = "Also write the report to this JSON file" };
         var html = new Option<FileInfo?>("--html") { Description = "Also write the report to this HTML file" };
         var sarif = new Option<FileInfo?>("--sarif")
@@ -33,7 +34,7 @@ public static class Cli
         };
         var command = new RootCommand("Checks the source code of .NET projects for security problems.")
         {
-            path, failOn, online, json, html, sarif
+            path, failOn, online, noHistory, json, html, sarif
         };
 
         command.SetAction(parsed =>
@@ -46,7 +47,7 @@ public static class Cli
             }
 
             var source = parsed.GetValue(online) ? connect?.Invoke() ?? new HttpOnlineData() : null;
-            var result = Scanner.Scan(folder.FullName, RuleSet.Create(source));
+            var result = Scanner.Scan(folder.FullName, RuleSet.Create(source, withHistory: !parsed.GetValue(noHistory)));
             new ConsoleReporter(useColour).Write(result, output);
 
             (IReporter Reporter, FileInfo? File)[] reports =

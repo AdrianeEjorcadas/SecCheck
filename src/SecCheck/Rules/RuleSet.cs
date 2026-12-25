@@ -13,12 +13,13 @@ public static class RuleSet
     public static IReadOnlyList<IRule> All { get; } = Create(online: null);
 
     /// <summary>Every rule that a scan runs. A new rule is a new class and one line here.</summary>
-    public static IReadOnlyList<IRule> Create(IOnlineData? online) =>
+    public static IReadOnlyList<IRule> Create(IOnlineData? online, bool withHistory = true) =>
     [
         new AppSettingsSecretRule(),
         new KnownTokenRule(),
         new HardcodedSecretRule(),
         new EnvFileRule(),
+        new HistorySecretRule(withHistory),
         new MissingAuthorizationRule(),
         new JwtValidationRule(),
         new OpenCorsRule(),
@@ -37,7 +38,7 @@ public static class RuleSet
     /// <summary>Shown in every report, so that "no findings" is not read as "secure".</summary>
     public static IReadOnlyList<string> NotCovered { get; } =
     [
-        "Git history: a secret that was committed and later deleted",
+        "Git history: deleted branches, older stashes and commit messages",
         "Passwords in YAML, Docker and other config files, unless they have a known token format",
         "SQL and commands that are built with StringBuilder or across several methods",
         "Unsafe file paths, redirects and deserialization",

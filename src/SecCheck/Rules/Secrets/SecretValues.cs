@@ -41,8 +41,12 @@ public static partial class SecretValues
         value.StartsWith('/') || value.Contains("://", StringComparison.Ordinal);
 
     /// <summary>True for a connection string or URL that has a real password in it.</summary>
-    public static bool ContainsPassword(string value) =>
-        PasswordInText().Match(value) is { Success: true } match && !IsPlaceholder(match.Groups["value"].Value);
+    public static bool ContainsPassword(string value) => PasswordIn(value) is not null;
+
+    public static string? PasswordIn(string value) =>
+        PasswordInText().Match(value) is { Success: true } match && !IsPlaceholder(match.Groups["value"].Value)
+            ? match.Groups["value"].Value
+            : null;
 
     [GeneratedRegex(
         """(^|;)\s*(password|pwd|accountkey|sharedaccesskey)\s*=\s*(?<value>[^;]+)|://[^\s/:@]+:(?<value>[^\s/@]+)@""",

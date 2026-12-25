@@ -8,8 +8,7 @@ public static partial class TypeScriptSecrets
 {
     private static readonly HashSet<string> HeaderMethods = ["set", "append"];
 
-    /// <summary>The names of the secrets, never their values.</summary>
-    public static IEnumerable<(string Subject, string Description, int Line)> Find(TypeScriptFile file)
+    public static IEnumerable<FoundSecret> Find(TypeScriptFile file)
     {
         for (var i = 0; i < file.Tokens.Count; i++)
         {
@@ -17,16 +16,18 @@ public static partial class TypeScriptSecrets
             if (token.Kind is not (TokenKind.Text or TokenKind.TemplateStart) || TokenFormats.IsMatch(token.Value))
                 continue; // SEC002 reports known formats.
 
-            if (SecretValues.ContainsPassword(token.Value))
-                yield return ("connection string", "A connection string or address contains a password", token.Line);
+            if (SecretValues.PasswordIn(token.Value) is { } password)
+                yield return new FoundSecret(
+                    "connection string", "A connection string or address contains a password", token.Line, password);
             else if (token.Kind != TokenKind.Text)
                 continue;
             else if (AuthorizationHeader().Match(token.Value) is { Success: true } header
                 && SecretValues.LooksLikeSecret(header.Groups["value"].Value))
-                yield return ("Authorization header", "An Authorization header has a fixed value", token.Line);
+                yield return new FoundSecret(
+                    "Authorization header", "An Authorization header has a fixed value", token.Line, header.Groups["value"].Value);
             else if (SecretValues.LooksLikeSecret(token.Value) && TargetOf(file.Tokens, i) is { } name
                 && SecretNames.IsSecret(name) && !IsMadeToBeSeen(name, token.Value))
-                yield return (name, $"\"{name}\" has a fixed value", token.Line);
+                yield return new FoundSecret(name, $"\"{name}\" has a fixed value", token.Line, token.Value);
         }
     }
 

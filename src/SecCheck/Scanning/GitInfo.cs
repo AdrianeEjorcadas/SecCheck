@@ -1,6 +1,3 @@
-using System.ComponentModel;
-using System.Diagnostics;
-
 namespace SecCheck.Scanning;
 
 public enum GitStatus
@@ -20,8 +17,6 @@ public sealed class GitInfo
 {
     private static readonly StringComparer PathComparer =
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-
-    private static readonly string? Program = InstalledProgram.Find("git");
 
     private readonly Dictionary<string, string?> _repositoryByFolder = new(PathComparer);
     private readonly Dictionary<string, HashSet<string>?> _trackedByRepository = new(PathComparer);
@@ -48,7 +43,7 @@ public sealed class GitInfo
         if (tracked.Contains(relative))
             return GitStatus.Tracked;
 
-        return Run(repository, "check-ignore", "-q", "--", relative)?.ExitCode switch
+        return GitCommand.Run(repository, "check-ignore", "-q", "--", relative)?.ExitCode switch
         {
             0 => GitStatus.Ignored,
             1 => GitStatus.Untracked,
@@ -71,39 +66,7 @@ public sealed class GitInfo
     }
 
     private static HashSet<string>? ListTracked(string repository) =>
-        Run(repository, "ls-files", "-z") is { ExitCode: 0 } result
+        GitCommand.Run(repository, "ls-files", "-z") is { ExitCode: 0 } result
             ? result.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).ToHashSet(PathComparer)
             : null;
-
-    private static (int ExitCode, string Output)? Run(string repository, params string[] arguments)
-    {
-        if (Program is null)
-            return null;
-
-        var start = new ProcessStartInfo(Program)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = System.Text.Encoding.UTF8,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-        // The scanned repository's own config could otherwise name a program for git to run.
-        foreach (var argument in (string[])["-C", repository, "-c", "core.fsmonitor=false", .. arguments])
-            start.ArgumentList.Add(argument);
-
-        try
-        {
-            using var process = Process.Start(start)!;
-            process.ErrorDataReceived += (_, _) => { };
-            process.BeginErrorReadLine();
-            var output = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
-            return (process.ExitCode, output);
-        }
-        catch (Win32Exception)
-        {
-            return null; // The file is there, but cannot be started.
-        }
-    }
 }

@@ -20,18 +20,34 @@ public sealed class AppSettingsSecretRule : IRule
             if (context.ReadText(file) is not { } text)
                 continue;
 
-            foreach (var (path, value, line) in ReadStrings(file, text, context))
-            {
-                if (TokenFormats.IsMatch(value) || Describe(path, value) is not { } description)
-                    continue; // SEC002 reports the known token formats.
+            var (secrets, brokenLine) = Find(text);
+            if (brokenLine is not null)
+                context.AddFailure($"{file.RelativePath} is not valid JSON at line {brokenLine}");
 
+            foreach (var secret in secrets)
+            {
                 var (severity, exposure) = Exposure.Of(file, context);
-                yield return new Finding(Info, severity, file, line, path, $"\"{path}\" {description}, and {exposure}");
+                yield return new Finding(
+                    Info, severity, file, secret.Line, secret.Subject, $"{secret.Description}, and {exposure}");
             }
         }
     }
 
-    private static bool IsAppSettings(SourceFile file) =>
+    /// <returns>The secrets, and the line where the JSON is wrong. After that line nothing is read.</returns>
+    public static (IReadOnlyList<FoundSecret> Secrets, long? BrokenLine) Find(string text)
+    {
+        var (strings, brokenLine) = ReadStrings(text);
+        return ([
+            .. from item in strings
+               where !TokenFormats.IsMatch(item.Value) // SEC002 reports the known token formats.
+               let description = Describe(item.Path, item.Value)
+               where description is not null
+               select new FoundSecret(
+                   item.Path, $"\"{item.Path}\" {description}", item.Line, SecretValues.PasswordIn(item.Value) ?? item.Value)
+        ], brokenLine);
+    }
+
+    public static bool IsAppSettings(SourceFile file) =>
         file.Name.StartsWith("appsettings", StringComparison.OrdinalIgnoreCase) && file.HasExtension(".json");
 
     private static string? Describe(string path, string value)
@@ -44,8 +60,7 @@ public sealed class AppSettingsSecretRule : IRule
     }
 
     /// <summary>Uses the reader instead of a document, because only the reader knows the position of a value.</summary>
-    private static List<(string Path, string Value, int Line)> ReadStrings(
-        SourceFile file, string text, ScanContext context)
+    private static (List<(string Path, string Value, int Line)> Strings, long? BrokenLine) ReadStrings(string text)
     {
         var found = new List<(string, string, int)>();
         var utf8 = Encoding.UTF8.GetBytes(text);
@@ -81,10 +96,10 @@ public sealed class AppSettingsSecretRule : IRule
         }
         catch (JsonException e)
         {
-            context.AddFailure($"{file.RelativePath} is not valid JSON at line {e.LineNumber + 1}");
+            return (found, (e.LineNumber ?? 0) + 1);
         }
 
-        return found;
+        return (found, null);
     }
 
     private static string Join(string parent, string name) => parent.Length == 0 ? name : $"{parent}:{name}";

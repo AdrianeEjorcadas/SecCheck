@@ -35,7 +35,7 @@ public static class FileCollector
                 foreach (var child in new DirectoryInfo(folder).EnumerateDirectories())
                 {
                     // A link can point outside the project or back to a parent. OneDrive folders have no LinkTarget.
-                    if (!SkippedFolders.Contains(child.Name) && child.LinkTarget is null)
+                    if (!IsSkippedFolder(child.Name) && child.LinkTarget is null)
                         folders.Push(child.FullName);
                 }
             }
@@ -47,6 +47,8 @@ public static class FileCollector
 
         return new CollectedFiles(Sorted(files), Sorted(envFiles), unreadable);
     }
+
+    public static bool IsSkippedFolder(string name) => SkippedFolders.Contains(name);
 
     /// <summary>True for .env and .env.production, but not for templates such as .env.example.</summary>
     public static bool IsEnvFile(string name) =>

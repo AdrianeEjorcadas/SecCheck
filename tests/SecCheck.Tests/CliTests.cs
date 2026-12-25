@@ -67,18 +67,32 @@ public sealed class CliTests : IDisposable
                 """)
             .With("App/appsettings.Broken.json", $$"""{ "Password": "{{marker}}-7", {{marker}}""")
             .With("App/.env", $"PASSWORD={marker}-8")
-            .WithGit("App/.env");
+            .WithGit("App/.env")
+            .With("App/appsettings.Old.json", $$"""{ "Password": "{{marker}}-9" }""");
+        _folder.Commit();
+        _folder.With("App/appsettings.Old.json", "{}");
         var json = Path.Combine(_folder.Root, "report.json");
         var html = Path.Combine(_folder.Root, "report.html");
         var sarif = Path.Combine(_folder.Root, "report.sarif");
 
         Run(_folder.Root, "--json", json, "--html", html, "--sarif", sarif);
 
-        Assert.All(["SEC001", "SEC002", "SEC003", "SEC004"], id => Assert.Contains(id, _output.ToString()));
+        Assert.All(["SEC001", "SEC002", "SEC003", "SEC004", "SEC005"], id => Assert.Contains(id, _output.ToString()));
         Assert.DoesNotContain(marker, _output.ToString() + _error);
         Assert.DoesNotContain(marker, File.ReadAllText(json));
         Assert.DoesNotContain(marker, File.ReadAllText(html));
         Assert.DoesNotContain(marker, File.ReadAllText(sarif));
+    }
+
+    [Fact]
+    public void History_can_be_left_out()
+    {
+        _folder.With("App/appsettings.json", """{ "Password": "s3cret" }""").WithGit().Commit();
+        _folder.With("App/appsettings.json", "{}").Commit();
+
+        Assert.Equal(1, Run(_folder.Root));
+        Assert.Equal(0, Run(_folder.Root, "--no-history"));
+        Assert.Contains("because of --no-history", _output.ToString());
     }
 
     [Fact]

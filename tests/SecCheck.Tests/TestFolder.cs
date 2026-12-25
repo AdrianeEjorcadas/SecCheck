@@ -43,14 +43,36 @@ public sealed class TestFolder : IDisposable
         Directory.Delete(Root, recursive: true);
     }
 
-    private void Git(params string[] arguments)
+    /// <summary>Commits everything, and returns the short id.</summary>
+    public string Commit(string repository = ".")
+    {
+        Git("-C", repository, "add", "-A");
+        Git("-C", repository, "commit", "-q", "--allow-empty", "-m", "Change");
+        return Git("-C", repository, "rev-parse", "HEAD")[..7];
+    }
+
+    public string Git(params string[] arguments)
     {
         using var process = Process.Start(new ProcessStartInfo("git", ["-C", Root, .. arguments])
         {
-            RedirectStandardError = true
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            Environment =
+            {
+                // The settings of whoever runs the tests, such as signing, must not matter.
+                ["GIT_CONFIG_GLOBAL"] = Path.Combine(Root, "no-such-file"),
+                ["GIT_CONFIG_NOSYSTEM"] = "1",
+                ["GIT_AUTHOR_NAME"] = "Test",
+                ["GIT_AUTHOR_EMAIL"] = "test@example.com",
+                ["GIT_COMMITTER_NAME"] = "Test",
+                ["GIT_COMMITTER_EMAIL"] = "test@example.com",
+                ["GIT_COMMITTER_DATE"] = "2026-01-02T12:00:00Z"
+            }
         })!;
-        var error = process.StandardError.ReadToEnd();
+        var error = process.StandardError.ReadToEndAsync();
+        var output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
-        Assert.True(process.ExitCode == 0, error);
+        Assert.True(process.ExitCode == 0, error.Result);
+        return output;
     }
 }
