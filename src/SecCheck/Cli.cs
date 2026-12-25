@@ -18,7 +18,11 @@ public static class Cli
             DefaultValueFactory = _ => "high"
         };
         failOn.AcceptOnlyFromAmong("critical", "high", "medium", "low", "none");
-        var command = new RootCommand("Checks the source code of .NET projects for security problems.") { path, failOn };
+        var json = new Option<FileInfo?>("--json") { Description = "Also write the report to this JSON file" };
+        var command = new RootCommand("Checks the source code of .NET projects for security problems.")
+        {
+            path, failOn, json
+        };
 
         command.SetAction(parsed =>
         {
@@ -31,6 +35,8 @@ public static class Cli
 
             var result = Scanner.Scan(folder.FullName, RuleSet.All);
             new ConsoleReporter(useColour).Write(result, output);
+            if (parsed.GetValue(json) is { } file && !TryWriteJson(result, file, error))
+                return Failed;
             return result.ExitCode(ParseThreshold(parsed.GetRequiredValue(failOn)));
         });
 
@@ -44,6 +50,21 @@ public static class Cli
 
         // System.CommandLine returns 1 for wrong arguments, which here means "found problems".
         return parseResult.Errors.Count > 0 ? Failed : exitCode;
+    }
+
+    private static bool TryWriteJson(ScanResult result, FileInfo file, TextWriter error)
+    {
+        try
+        {
+            using var writer = file.CreateText();
+            new JsonReporter().Write(result, writer);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            error.WriteLine($"Could not write the JSON report to {file.FullName}");
+            return false;
+        }
     }
 
     private static Severity? ParseThreshold(string value) =>

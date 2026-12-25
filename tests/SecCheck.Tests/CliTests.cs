@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace SecCheck.Tests;
 
 public sealed class CliTests : IDisposable
@@ -24,6 +26,66 @@ public sealed class CliTests : IDisposable
     [InlineData("--unknown")]
     [InlineData(".", "--fail-on", "sometimes")]
     public void Wrong_arguments_give_2(params string[] args) => Assert.Equal(2, Run(args));
+
+    [Fact]
+    public void Findings_give_1_unless_the_threshold_is_higher()
+    {
+        _folder.With("App/appsettings.json", """{ "Password": "s3cret" }""");
+
+        Assert.Equal(1, Run(_folder.Root));
+        Assert.Equal(0, Run(_folder.Root, "--fail-on", "critical"));
+        Assert.Equal(0, Run(_folder.Root, "--fail-on", "none"));
+    }
+
+    [Fact]
+    public void No_report_contains_the_value_of_a_secret()
+    {
+        const string marker = "Zq7Leak";
+        var token = "ghp_" + marker + new string('1', 32);
+        _folder.With("App/appsettings.json", $$"""
+                { "Jwt": { "Key": "{{marker}}-1" }, "Db": "Host=x;Password={{marker}}-2", "GitHub": "{{token}}" }
+                """)
+            .With("App/Code.cs", $$"""
+                class C
+                {
+                    string password = "{{marker}}-3";
+                    void M() { users.CreateAsync(admin, "{{marker}}-4"); Login("{{marker}}Password", "{{marker}}-5"); }
+                    object K = new SymmetricSecurityKey(Encoding.UTF8.GetBytes("{{marker}}-6"));
+                }
+                """)
+            .With("App/appsettings.Broken.json", $$"""{ "Password": "{{marker}}-7", {{marker}}""")
+            .With("App/.env", $"PASSWORD={marker}-8")
+            .WithGit("App/.env");
+        var json = Path.Combine(_folder.Root, "report.json");
+
+        Run(_folder.Root, "--json", json);
+
+        Assert.All(["SEC001", "SEC002", "SEC003", "SEC004"], id => Assert.Contains(id, _output.ToString()));
+        Assert.DoesNotContain(marker, _output.ToString() + _error);
+        Assert.DoesNotContain(marker, File.ReadAllText(json));
+    }
+
+    [Fact]
+    public void Json_has_the_fields_that_scripts_need()
+    {
+        _folder.With("App/appsettings.json", "{\n\"Password\": \"s3cret\" }");
+        var path = Path.Combine(_folder.Root, "report.json");
+
+        Run(_folder.Root, "--json", path);
+
+        using var json = JsonDocument.Parse(File.ReadAllText(path));
+        var finding = json.RootElement.GetProperty("findings")[0];
+        Assert.Equal(1, json.RootElement.GetProperty("schemaVersion").GetInt32());
+        Assert.True(json.RootElement.GetProperty("isComplete").GetBoolean());
+        Assert.Equal("SEC001", finding.GetProperty("ruleId").GetString());
+        Assert.Equal("high", finding.GetProperty("severity").GetString());
+        Assert.Equal("App/appsettings.json", finding.GetProperty("file").GetString());
+        Assert.Equal(2, finding.GetProperty("line").GetInt32());
+    }
+
+    [Fact]
+    public void A_json_path_that_cannot_be_written_gives_2() =>
+        Assert.Equal(2, Run(_folder.Root, "--json", Path.Combine(_folder.Root, "missing", "report.json")));
 
     private int Run(params string[] args) => Cli.Run(args, _output, _error, useColour: false);
 }

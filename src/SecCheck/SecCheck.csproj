@@ -6,6 +6,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>seccheck</ToolCommandName>
+    <Version>0.1.0</Version>
+    <Description>Checks the source code of .NET projects for security problems.</Description>
   </PropertyGroup>
 
   <ItemGroup>
