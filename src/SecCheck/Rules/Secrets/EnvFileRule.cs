@@ -8,7 +8,7 @@ public sealed class EnvFileRule : IRule
         "SEC004",
         ".env file not kept out of git",
         "These files usually hold real credentials, and one \"git add .\" is enough to publish them.",
-        "Add .env to the .gitignore in the root of the repository. If git already tracks the file, also run "
+        "Add its name to the .gitignore in the root of the repository. If git already tracks the file, also run "
             + "\"git rm --cached <file>\" and change every secret in it.");
 
     public IEnumerable<Finding> Check(ScanContext context)

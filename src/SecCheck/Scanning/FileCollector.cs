@@ -14,7 +14,9 @@ public static class FileCollector
         ".git", ".vs", ".idea", ".angular", "bin", "obj", "node_modules", "dist", "coverage", "TestResults"
     };
 
-    private static readonly string[] EnvTemplateEndings = [".example", ".sample", ".template"];
+    private const string EnvEnding = ".env";
+
+    private static readonly string[] EnvTemplateWords = ["example", "sample", "template"];
 
     public static CollectedFiles Collect(string root)
     {
@@ -57,11 +59,21 @@ public static class FileCollector
 
     public static bool IsSkippedFolder(string name) => SkippedFolders.Contains(name);
 
-    /// <summary>True for .env and .env.production, but not for templates such as .env.example.</summary>
-    public static bool IsEnvFile(string name) =>
-        (name.Equals(".env", StringComparison.OrdinalIgnoreCase)
-            || name.StartsWith(".env.", StringComparison.OrdinalIgnoreCase))
-        && !EnvTemplateEndings.Any(ending => name.EndsWith(ending, StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// True for .env, .env.production, prod.env and .envrc, but not for templates such as .env.example and example.env.
+    /// </summary>
+    public static bool IsEnvFile(string name)
+    {
+        if (name.Equals(".envrc", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        var hasEnding = name.EndsWith(EnvEnding, StringComparison.OrdinalIgnoreCase);
+        if (!hasEnding && !name.StartsWith(".env.", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var lastWord = (hasEnding ? name[..^EnvEnding.Length] : name).Split('.')[^1];
+        return !EnvTemplateWords.Contains(lastWord, StringComparer.OrdinalIgnoreCase);
+    }
 
     private static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
 

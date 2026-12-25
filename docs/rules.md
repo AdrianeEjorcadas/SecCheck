@@ -32,7 +32,7 @@ The details behind each rule: what it finds, how severe it is, and what it canno
 | PKG003 | npm package with a known vulnerability, also when another package brings it in. Needs `--online` | From the advisory, but Low when only used for development |
 | PKG004 | Angular version without security updates. Needs `--online` | Medium |
 
-Reports never contain the value of a secret, and `.env` files are never opened.
+Reports never contain the value of a secret, and `.env` files are never opened. That means `.env`, names that start with `.env.` or end with `.env`, such as `.env.production` and `prod.env`, and `.envrc`. Templates such as `.env.example` and `example.env` are normal files.
 
 "Only for development" means inside `if (app.Environment.IsDevelopment())`, also when `&&` adds another condition. With `||`, `!` or `== false`, the code can run somewhere else too, so the severity stays.
 
