@@ -52,20 +52,27 @@ public sealed class HardcodedSecretRule : IRule
     {
         foreach (var file in context.CSharpFiles)
         {
-            foreach (var literal in file.Root.DescendantNodes().OfType<LiteralExpressionSyntax>())
+            foreach (var secret in Find(file.Root))
             {
-                if (!literal.IsKind(SyntaxKind.StringLiteralExpression)
-                    || TokenFormats.IsMatch(literal.Token.ValueText) // SEC002 reports these.
-                    || Describe(literal) is not var (subject, description))
-                    continue;
-
                 var (severity, exposure) = file.IsTestCode
                     ? (Severity.Low, "this is test code, so check that it is not used anywhere else")
                     : Exposure.Of(file.File, context);
                 yield return new Finding(
-                    Info, severity, file.File, CSharpFile.LineOf(literal), subject,
-                    $"{description}, and {exposure}");
+                    Info, severity, file.File, secret.Line, secret.Subject, $"{secret.Description}, and {exposure}");
             }
+        }
+    }
+
+    public static IEnumerable<FoundSecret> Find(CompilationUnitSyntax root)
+    {
+        foreach (var literal in root.DescendantNodes().OfType<LiteralExpressionSyntax>())
+        {
+            var value = literal.Token.ValueText;
+            if (literal.IsKind(SyntaxKind.StringLiteralExpression)
+                && !TokenFormats.IsMatch(value) // SEC002 reports these.
+                && Describe(literal) is var (subject, description))
+                yield return new FoundSecret(
+                    subject, description, CSharpFile.LineOf(literal), SecretValues.PasswordIn(value) ?? value);
         }
     }
 

@@ -21,11 +21,23 @@ public static partial class TokenFormats
         ("npm token", Npm())
     ];
 
-    public static IEnumerable<(string Name, int Position)> Find(string text) =>
+    private const string EndOfKey = "-----END";
+
+    public static IEnumerable<(string Name, int Position, string Value)> Find(string text) =>
         from format in Formats
         from match in format.Pattern.Matches(text)
         where !match.Value.EndsWith("EXAMPLE", StringComparison.Ordinal) // Used in the AWS documentation.
-        select (format.Name, match.Index);
+        select (format.Name, match.Index, ValueAt(text, match));
+
+    /// <summary>The start of a private key is the same in many keys, so its value goes up to the end.</summary>
+    private static string ValueAt(string text, Match match)
+    {
+        if (!match.Value.StartsWith("-----BEGIN", StringComparison.Ordinal))
+            return match.Value;
+
+        var end = text.IndexOf(EndOfKey, match.Index, StringComparison.Ordinal);
+        return string.Concat(text[match.Index..(end < 0 ? text.Length : end)].Where(char.IsLetterOrDigit));
+    }
 
     public static bool IsMatch(string text) => Find(text).Any();
 
