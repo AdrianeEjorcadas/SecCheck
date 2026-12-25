@@ -36,6 +36,17 @@ public sealed class VulnerablePackageRuleTests : IDisposable
         Assert.Contains("fixed in 1.5.0: https://github.com/advisories/GHSA-bad", finding.Message);
     }
 
+    [Theory]
+    [InlineData("Bad.Package", "1.0.0", "fixed in 1.5.0:")]
+    [InlineData("Worse.Package", "2.0.0", "in versions up to 3.0.0:")] // The list has the last bad one, not the first good one.
+    [InlineData("Hopeless.Package", "1.0.0", "no fixed version is listed:")]
+    public void Message_says_which_version_to_leave_behind(string id, string version, string expected)
+    {
+        Project("App", Reference(id, version));
+
+        Assert.Contains(expected, Assert.Single(Scan().Findings).Message);
+    }
+
     [Fact]
     public void Indirect_package_names_the_one_that_brings_it_in()
     {
@@ -50,7 +61,6 @@ public sealed class VulnerablePackageRuleTests : IDisposable
 
         Assert.Equal((Severity.Critical, 4), (finding.Severity, finding.Line));
         Assert.Contains("Worse.Package 2.1.0, which comes with Good.Package,", finding.Message);
-        Assert.Contains("no fixed version is listed", finding.Message);
     }
 
     [Fact]

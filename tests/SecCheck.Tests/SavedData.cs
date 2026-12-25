@@ -17,7 +17,8 @@ public sealed class SavedData : IOnlineData
             {
               "bad.package": [ { "url": "https://github.com/advisories/GHSA-bad", "severity": 2, "versions": "(, 1.5.0)" } ],
               "worse.package": [ { "url": "https://github.com/advisories/GHSA-worse", "severity": 3, "versions": "[2.0.0, 3.0.0]" } ],
-              "system.old": [ { "url": "https://github.com/advisories/GHSA-old", "severity": 2, "versions": "(, 4.3.4)" } ]
+              "system.old": [ { "url": "https://github.com/advisories/GHSA-old", "severity": 2, "versions": "(, 4.3.4)" } ],
+              "hopeless.package": [ { "url": "https://github.com/advisories/GHSA-none", "severity": 0, "versions": "[1.0.0, )" } ]
             }
             """,
         "https://update" => """
