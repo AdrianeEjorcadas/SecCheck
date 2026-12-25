@@ -66,6 +66,13 @@ internal static class SyntaxHelpers
     public static bool IsDevelopmentOnly(this SyntaxNode node) =>
         node.Ancestors().OfType<IfStatementSyntax>().Any(branch =>
             branch.Statement.Span.Contains(node.Span)
-            && branch.Condition.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(call =>
-                call.MethodName() == "IsDevelopment" && !call.Parent.IsKind(SyntaxKind.LogicalNotExpression)));
+            && branch.Condition.DescendantNodesAndSelf(IsTrueOnlyWithItsParts).OfType<InvocationExpressionSyntax>()
+                .Any(call => call.MethodName() == "IsDevelopment"));
+
+    /// <summary>
+    /// True for (a) and a &amp;&amp; b. Not for a || b, !a or a == false: those can hold in production too, and a finding
+    /// there must not get a lower severity.
+    /// </summary>
+    private static bool IsTrueOnlyWithItsParts(SyntaxNode condition) =>
+        condition.IsKind(SyntaxKind.ParenthesizedExpression) || condition.IsKind(SyntaxKind.LogicalAndExpression);
 }
