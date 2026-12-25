@@ -120,6 +120,8 @@ Some findings are on purpose. Put a `seccheck.json` in the folder that you scan,
 
 Every report ends with what was **not** checked. "No findings" does not prove that an app is secure. The biggest gap is logic, such as user B reading user A's record: that needs a person or an integration test.
 
+Symbolic links and junctions are not followed, because they can lead to a `.env` file or out of the project. The report lists the ones it skipped. To check what is behind a link, scan that folder itself.
+
 Not checked yet: the older `packages.config` format, passwords in YAML and Docker files, unsafe file paths, redirects and deserialization, JavaScript files, and login tokens in cookies that a script can read.
 
 ---

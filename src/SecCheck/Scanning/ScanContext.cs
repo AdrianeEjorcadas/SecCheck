@@ -20,6 +20,8 @@ public sealed class ScanContext
         var collected = FileCollector.Collect(Root);
         Files = collected.Files;
         EnvFiles = collected.EnvFiles;
+        foreach (var folder in collected.LinkedFolders)
+            AddLimit($"The folder {folder} is a link to another folder and was skipped");
         foreach (var folder in collected.UnreadableFolders)
             AddFailure($"Could not open the folder {folder}");
 
@@ -66,7 +68,17 @@ public sealed class ScanContext
 
         try
         {
-            if (new FileInfo(file.FullPath).Length > MaxFileSize)
+            var info = new FileInfo(file.FullPath);
+
+            // The name and the size are those of the link. Behind it can be a .env file, or a file outside the project.
+            // LinkTarget opens the file, so the attributes are asked first. OneDrive files have only the attribute.
+            if (info.Attributes.HasFlag(FileAttributes.ReparsePoint) && info.LinkTarget is not null)
+            {
+                AddLimit($"{file.RelativePath} is a link to another file and was skipped");
+                return null;
+            }
+
+            if (info.Length > MaxFileSize)
             {
                 AddLimit($"{file.RelativePath} is larger than 5 MB and was skipped");
                 return null;

@@ -15,6 +15,8 @@ public sealed class TestFolder : IDisposable
         </Project>
         """;
 
+    private readonly List<string> _junctions = [];
+
     public string Root { get; } = Directory.CreateTempSubdirectory("seccheck-").FullName;
 
     public TestFolder With(string relativePath, string text)
@@ -22,6 +24,32 @@ public sealed class TestFolder : IDisposable
         var path = Path.Combine(Root, relativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, text);
+        return this;
+    }
+
+    public TestFolder WithLink(string relativePath, string target)
+    {
+        var path = Path.Combine(Root, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.CreateSymbolicLink(path, target);
+        return this;
+    }
+
+    /// <summary>On Windows this makes a junction, because that needs no extra rights.</summary>
+    public TestFolder WithLinkedFolder(string relativePath, string target)
+    {
+        var path = Path.GetFullPath(Path.Combine(Root, relativePath)); // mklink does not know the / in a path.
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateSymbolicLink(path, target);
+            return this;
+        }
+
+        using var process = Process.Start(
+            new ProcessStartInfo("cmd", ["/c", "mklink", "/J", path, target]) { RedirectStandardOutput = true })!;
+        process.WaitForExit();
+        Assert.Equal(0, process.ExitCode);
+        _junctions.Add(path);
         return this;
     }
 
@@ -37,8 +65,13 @@ public sealed class TestFolder : IDisposable
 
     public void Dispose()
     {
-        // Git marks its object files read-only, and Windows does not delete those.
-        foreach (var file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories))
+        // Only the junction goes, not the folder behind it. Without this, Windows does not delete the folder it is in.
+        foreach (var junction in _junctions)
+            Directory.Delete(junction);
+
+        // Git marks its object files read-only, and Windows does not delete those. A link can point outside this folder.
+        var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
+        foreach (var file in Directory.EnumerateFiles(Root, "*", options))
             File.SetAttributes(file, FileAttributes.Normal);
         Directory.Delete(Root, recursive: true);
     }
