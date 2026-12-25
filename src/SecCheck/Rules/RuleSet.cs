@@ -1,3 +1,4 @@
+using SecCheck.Rules.Auth;
 using SecCheck.Rules.Secrets;
 
 namespace SecCheck.Rules;
@@ -10,7 +11,11 @@ public static class RuleSet
         new AppSettingsSecretRule(),
         new KnownTokenRule(),
         new HardcodedSecretRule(),
-        new EnvFileRule()
+        new EnvFileRule(),
+        new MissingAuthorizationRule(),
+        new JwtValidationRule(),
+        new OpenCorsRule(),
+        new DiagnosticEndpointRule()
     ];
 
     /// <summary>Shown in every report, so that "no findings" is not read as "secure".</summary>
