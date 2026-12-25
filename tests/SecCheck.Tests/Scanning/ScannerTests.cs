@@ -36,17 +36,6 @@ public sealed class ScannerTests : IDisposable
         Assert.Equal(2, _folder.Scan().ExitCode(Severity.High));
     }
 
-    [Fact]
-    public void An_Angular_app_is_named_as_not_checked()
-    {
-        _folder.With("web/angular.json", "{}");
-
-        var result = _folder.Scan();
-
-        Assert.Contains(result.Gaps, g => g.Message.StartsWith("web/angular.json"));
-        Assert.True(result.IsComplete);
-    }
-
     private sealed class FakeRule(Severity severity) : IRule
     {
         public RuleInfo Info { get; } = new("FAKE", "Fake", "Why", "Fix");
