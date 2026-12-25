@@ -14,6 +14,7 @@ dotnet run --project src/SecCheck -- <folder> --json report.json --fail-on mediu
 | `--fail-on` | Lowest severity that gives exit code 1: `critical`, `high` (default), `medium`, `low` or `none` |
 | `--json` | Also write the report to a JSON file, for scripts |
 | `--html` | Also write the report to an HTML file, to read or print |
+| `--sarif` | Also write the report to a SARIF 2.1.0 file, for GitHub code scanning and editors |
 
 | Exit code | Meaning |
 |---|---|
@@ -27,6 +28,8 @@ To install it as the `seccheck` command:
 dotnet pack src/SecCheck -o artifacts
 dotnet tool install --global SecCheck --add-source artifacts
 ```
+
+In SARIF, Critical and High both become `error`, Medium becomes `warning` and Low becomes `note`. Ignored findings are left out, because GitHub could show them as open alerts.
 
 ## Rules
 

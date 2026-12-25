@@ -2,9 +2,11 @@ using SecCheck.Rules;
 
 namespace SecCheck.Scanning;
 
+/// <param name="RepositoryRoot">Can be above <paramref name="Root"/>. Null when the scanned folder is not in git.</param>
 /// <param name="Findings">Without the ignored ones, so that only these decide the exit code.</param>
 public sealed record ScanResult(
     string Root,
+    string? RepositoryRoot,
     int FileCount,
     IReadOnlyList<Finding> Findings,
     IReadOnlyList<IgnoredFinding> Ignored,

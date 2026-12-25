@@ -20,9 +20,13 @@ public static class Cli
         failOn.AcceptOnlyFromAmong("critical", "high", "medium", "low", "none");
         var json = new Option<FileInfo?>("--json") { Description = "Also write the report to this JSON file" };
         var html = new Option<FileInfo?>("--html") { Description = "Also write the report to this HTML file" };
+        var sarif = new Option<FileInfo?>("--sarif")
+        {
+            Description = "Also write the report to this SARIF file, for GitHub code scanning"
+        };
         var command = new RootCommand("Checks the source code of .NET projects for security problems.")
         {
-            path, failOn, json, html
+            path, failOn, json, html, sarif
         };
 
         command.SetAction(parsed =>
@@ -40,7 +44,8 @@ public static class Cli
             (IReporter Reporter, FileInfo? File)[] reports =
             [
                 (new JsonReporter(), parsed.GetValue(json)),
-                (new HtmlReporter(DateTimeOffset.Now), parsed.GetValue(html))
+                (new HtmlReporter(DateTimeOffset.Now), parsed.GetValue(html)),
+                (new SarifReporter(), parsed.GetValue(sarif))
             ];
             var allWritten = true;
             foreach (var (reporter, file) in reports)

@@ -14,5 +14,5 @@ internal static class SampleResult
         new(Rule, severity, new SourceFile(Path.Combine(Path.GetTempPath(), "sample", file), file), line, subject, message);
 
     public static ScanResult With(params Finding[] findings) =>
-        new(Path.Combine(Path.GetTempPath(), "sample"), 1, findings, [], []);
+        new(Path.Combine(Path.GetTempPath(), "sample"), null, 1, findings, [], []);
 }

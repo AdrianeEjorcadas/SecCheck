@@ -69,13 +69,15 @@ public sealed class CliTests : IDisposable
             .WithGit("App/.env");
         var json = Path.Combine(_folder.Root, "report.json");
         var html = Path.Combine(_folder.Root, "report.html");
+        var sarif = Path.Combine(_folder.Root, "report.sarif");
 
-        Run(_folder.Root, "--json", json, "--html", html);
+        Run(_folder.Root, "--json", json, "--html", html, "--sarif", sarif);
 
         Assert.All(["SEC001", "SEC002", "SEC003", "SEC004"], id => Assert.Contains(id, _output.ToString()));
         Assert.DoesNotContain(marker, _output.ToString() + _error);
         Assert.DoesNotContain(marker, File.ReadAllText(json));
         Assert.DoesNotContain(marker, File.ReadAllText(html));
+        Assert.DoesNotContain(marker, File.ReadAllText(sarif));
     }
 
     [Fact]
