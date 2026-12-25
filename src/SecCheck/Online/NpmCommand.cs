@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using SecCheck.Scanning;
 
 namespace SecCheck.Online;
 
@@ -18,7 +19,7 @@ internal static class NpmCommand
 
     public static string Audit(string packageLock)
     {
-        var npm = FindOnPath(OperatingSystem.IsWindows() ? "npm.cmd" : "npm")
+        var npm = InstalledProgram.Find("npm", windowsExtension: ".cmd")
             ?? throw new OnlineDataException("npm is not installed");
 
         var folder = Directory.CreateTempSubdirectory("seccheck-npm-");
@@ -38,18 +39,6 @@ internal static class NpmCommand
             Delete(folder);
         }
     }
-
-    /// <summary>
-    /// The full path of a program. With only a name, Windows also looks in the current folder, which can be the scanned
-    /// project, and would then run a file from it.
-    /// </summary>
-    private static string? FindOnPath(string program) =>
-        (Environment.GetEnvironmentVariable("PATH") ?? "")
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Select(folder => folder.Trim('"'))
-            .Where(Path.IsPathFullyQualified)
-            .Select(folder => Path.Combine(folder, program))
-            .FirstOrDefault(File.Exists);
 
     private static bool IsReport(string output)
     {
