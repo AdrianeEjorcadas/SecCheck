@@ -111,6 +111,6 @@ public sealed class ScanContext
         }
     }
 
-    private DotNetProject? ProjectOf(SourceFile file) =>
+    public DotNetProject? ProjectOf(SourceFile file) =>
         Projects.Where(p => p.Contains(file)).MaxBy(p => p.Folder.Length); // The innermost, if projects are nested.
 }
