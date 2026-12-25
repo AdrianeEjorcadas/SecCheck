@@ -1,0 +1,61 @@
+namespace SecCheck.Scanning;
+
+/// <param name="EnvFiles">Kept apart from <paramref name="Files"/>, so that no rule can open one by accident.</param>
+public sealed record CollectedFiles(
+    IReadOnlyList<SourceFile> Files,
+    IReadOnlyList<SourceFile> EnvFiles,
+    IReadOnlyList<string> UnreadableFolders);
+
+public static class FileCollector
+{
+    private static readonly HashSet<string> SkippedFolders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".git", ".vs", ".idea", ".angular", "bin", "obj", "node_modules", "dist", "coverage", "TestResults"
+    };
+
+    private static readonly string[] EnvTemplateEndings = [".example", ".sample", ".template"];
+
+    public static CollectedFiles Collect(string root)
+    {
+        var files = new List<SourceFile>();
+        var envFiles = new List<SourceFile>();
+        var unreadable = new List<string>();
+        var folders = new Stack<string>([root]);
+
+        while (folders.TryPop(out var folder))
+        {
+            try
+            {
+                foreach (var path in Directory.EnumerateFiles(folder))
+                {
+                    var file = new SourceFile(path, Relative(root, path));
+                    (IsEnvFile(file.Name) ? envFiles : files).Add(file);
+                }
+
+                foreach (var child in new DirectoryInfo(folder).EnumerateDirectories())
+                {
+                    // A link can point outside the project or back to a parent. OneDrive folders have no LinkTarget.
+                    if (!SkippedFolders.Contains(child.Name) && child.LinkTarget is null)
+                        folders.Push(child.FullName);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                unreadable.Add(Relative(root, folder));
+            }
+        }
+
+        return new CollectedFiles(Sorted(files), Sorted(envFiles), unreadable);
+    }
+
+    /// <summary>True for .env and .env.production, but not for templates such as .env.example.</summary>
+    public static bool IsEnvFile(string name) =>
+        (name.Equals(".env", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith(".env.", StringComparison.OrdinalIgnoreCase))
+        && !EnvTemplateEndings.Any(ending => name.EndsWith(ending, StringComparison.OrdinalIgnoreCase));
+
+    private static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');
+
+    private static List<SourceFile> Sorted(List<SourceFile> files) =>
+        [.. files.OrderBy(f => f.RelativePath, StringComparer.OrdinalIgnoreCase)];
+}

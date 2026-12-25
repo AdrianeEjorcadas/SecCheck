@@ -1,0 +1,97 @@
+namespace SecCheck.Scanning;
+
+/// <param name="IsFailure">
+/// True when something went wrong, so the scan is incomplete. False for a known limit of what a rule can see.
+/// </param>
+public sealed record Gap(string Message, bool IsFailure);
+
+/// <summary>Everything a rule may look at. Files are read and parsed once, however many rules use them.</summary>
+public sealed class ScanContext
+{
+    private const long MaxFileSize = 5 * 1024 * 1024;
+
+    private readonly Dictionary<SourceFile, string?> _texts = [];
+    private readonly HashSet<Gap> _gaps = [];
+
+    public ScanContext(string root)
+    {
+        Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+
+        var collected = FileCollector.Collect(Root);
+        Files = collected.Files;
+        EnvFiles = collected.EnvFiles;
+        foreach (var folder in collected.UnreadableFolders)
+            AddFailure($"Could not open the folder {folder}");
+
+        Projects = [.. Files.Where(f => f.HasExtension(".csproj")).Select(ReadProject).OfType<DotNetProject>()];
+        CSharpFiles = [.. Files.Where(f => f.HasExtension(".cs")).Select(ParseCSharp).OfType<CSharpFile>()];
+    }
+
+    public string Root { get; }
+
+    public IReadOnlyList<SourceFile> Files { get; }
+
+    /// <summary>Only for asking git about them. Their contents are never read.</summary>
+    public IReadOnlyList<SourceFile> EnvFiles { get; }
+
+    public IReadOnlyList<DotNetProject> Projects { get; }
+
+    public IReadOnlyList<CSharpFile> CSharpFiles { get; }
+
+    public GitInfo Git { get; } = new();
+
+    public IReadOnlyCollection<Gap> Gaps => _gaps;
+
+    /// <summary>Records something that a rule cannot see by design.</summary>
+    public void AddLimit(string message) => _gaps.Add(new Gap(message, IsFailure: false));
+
+    /// <summary>Records something that went wrong. The scan then counts as incomplete.</summary>
+    public void AddFailure(string message) => _gaps.Add(new Gap(message, IsFailure: true));
+
+    /// <summary>Null when the file cannot be read, which is then recorded as a gap.</summary>
+    public string? ReadText(SourceFile file)
+    {
+        if (!_texts.TryGetValue(file, out var text))
+            _texts[file] = text = Load(file);
+        return text;
+    }
+
+    private string? Load(SourceFile file)
+    {
+        if (FileCollector.IsEnvFile(file.Name))
+            throw new InvalidOperationException("Rules must not read .env files.");
+
+        try
+        {
+            if (new FileInfo(file.FullPath).Length > MaxFileSize)
+            {
+                AddLimit($"{file.RelativePath} is larger than 5 MB and was skipped");
+                return null;
+            }
+
+            return File.ReadAllText(file.FullPath);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            AddFailure($"Could not read {file.RelativePath}");
+            return null;
+        }
+    }
+
+    private DotNetProject? ReadProject(SourceFile file)
+    {
+        if (ReadText(file) is not { } text)
+            return null;
+
+        var project = DotNetProject.TryParse(file, text);
+        if (project is null)
+            AddFailure($"{file.RelativePath} is not valid XML");
+        return project;
+    }
+
+    private CSharpFile? ParseCSharp(SourceFile file) =>
+        ReadText(file) is { } text ? CSharpFile.Parse(file, ProjectOf(file), text) : null;
+
+    private DotNetProject? ProjectOf(SourceFile file) =>
+        Projects.Where(p => p.Contains(file)).MaxBy(p => p.Folder.Length); // The innermost, if projects are nested.
+}
