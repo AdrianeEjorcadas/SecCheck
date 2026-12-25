@@ -71,6 +71,9 @@ public sealed class AppSettingsSecretRule : IRule
         });
         var parents = new Stack<string>();
         var name = "";
+        // Counts on from the last value, because counting from the start each time is slow in a large file.
+        var line = 1;
+        var counted = 0;
 
         try
         {
@@ -88,7 +91,9 @@ public sealed class AppSettingsSecretRule : IRule
                         name = Join(parents.Peek(), reader.GetString()!);
                         break;
                     case JsonTokenType.String:
-                        var line = utf8.AsSpan(0, (int)reader.TokenStartIndex).Count((byte)'\n') + 1;
+                        var start = (int)reader.TokenStartIndex;
+                        line += utf8.AsSpan(counted, start - counted).Count((byte)'\n');
+                        counted = start;
                         found.Add((name, reader.GetString()!, line));
                         break;
                 }

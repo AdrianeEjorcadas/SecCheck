@@ -42,6 +42,14 @@ public sealed class SecretRuleTests : IDisposable
         Assert.Equal(3, Assert.Single(ScanAppSettings("{\n \"A\": \"é\",\n \"Password\": \"s3cret\"\n}")).Line);
 
     [Fact]
+    public void Appsettings_line_is_right_after_comments_lists_and_both_line_ends()
+    {
+        const string json = "{\r\n // a\n /* b\n c */ \"Pwd\": \"s3cret-1\",\r\n \"List\": [\n \"\",\n\n { \"Password\": \"s3cret-2\" } ],\n}\n";
+
+        Assert.Equal([4, 8], ScanAppSettings(json).Select(f => f.Line));
+    }
+
+    [Fact]
     public void Invalid_appsettings_makes_the_scan_incomplete()
     {
         _folder.With("App/appsettings.json", """{ "Password": """);
