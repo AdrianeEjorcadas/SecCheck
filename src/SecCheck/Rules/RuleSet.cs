@@ -1,9 +1,17 @@
+using SecCheck.Rules.Secrets;
+
 namespace SecCheck.Rules;
 
 public static class RuleSet
 {
     /// <summary>Every rule that a scan runs. A new rule is a new class and one line here.</summary>
-    public static IReadOnlyList<IRule> All { get; } = [];
+    public static IReadOnlyList<IRule> All { get; } =
+    [
+        new AppSettingsSecretRule(),
+        new KnownTokenRule(),
+        new HardcodedSecretRule(),
+        new EnvFileRule()
+    ];
 
     /// <summary>Shown in every report, so that "no findings" is not read as "secure".</summary>
     public static IReadOnlyList<string> NotCovered { get; } =
