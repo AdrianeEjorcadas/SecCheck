@@ -31,6 +31,8 @@ public sealed class SubjectTests : IDisposable
                         key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes("s3cret"));
                         parameters.ValidateAudience = false;
                         cors.AddPolicy("a", p => p.AllowAnyOrigin());
+                        Run("DELETE FROM users WHERE name = '" + name + "'");
+                        Process.Start("cmd", "/c " + name);
                     }
                 }
                 """)
@@ -46,6 +48,8 @@ public sealed class SubjectTests : IDisposable
                 "AUTH002 ValidateAudience",
                 "AUTH003 AllowAnyOrigin",
                 "AUTH004 AppController.Env",
+                "INJ001 Setup.Add DELETE users",
+                "INJ002 Setup.Add cmd",
                 "SEC001 Jwt:Key",
                 "SEC002 GitHub token",
                 "SEC003 CreateAsync password",
