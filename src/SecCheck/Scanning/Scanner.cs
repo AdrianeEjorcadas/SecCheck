@@ -23,16 +23,18 @@ public static class Scanner
             }
         }
 
+        var sorted = findings
+            .OrderByDescending(f => f.Severity)
+            .ThenBy(f => f.Rule.Id, StringComparer.Ordinal)
+            .ThenBy(f => f.File.RelativePath, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(f => f.Line);
+        var (reported, ignored) = IgnoreFile.Load(context).Apply(sorted, context);
+
         return new ScanResult(
             context.Root,
             context.Files.Count,
-            [
-                .. findings
-                    .OrderByDescending(f => f.Severity)
-                    .ThenBy(f => f.Rule.Id, StringComparer.Ordinal)
-                    .ThenBy(f => f.File.RelativePath, StringComparer.OrdinalIgnoreCase)
-                    .ThenBy(f => f.Line)
-            ],
+            reported,
+            ignored,
             [.. context.Gaps.OrderByDescending(g => g.IsFailure)]);
     }
 
