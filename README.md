@@ -1,3 +1,55 @@
 # SecCheck
 
-A command-line security checker for .NET and Angular projects.
+A command-line security checker for .NET projects. It reads source code only: it never runs, builds or changes the project, and it makes no network calls.
+
+## Use
+
+```
+dotnet run --project src/SecCheck -- <folder>
+dotnet run --project src/SecCheck -- <folder> --json report.json --fail-on medium
+```
+
+| Option | Meaning |
+|---|---|
+| `--fail-on` | Lowest severity that gives exit code 1: `critical`, `high` (default), `medium`, `low` or `none` |
+| `--json` | Also write the report to a JSON file |
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Nothing at or above the threshold |
+| 1 | Findings at or above the threshold |
+| 2 | Wrong arguments, or an incomplete scan: a rule failed or a file could not be read |
+
+To install it as the `seccheck` command:
+
+```
+dotnet pack src/SecCheck -o artifacts
+dotnet tool install --global SecCheck --add-source artifacts
+```
+
+## Rules
+
+| Id | Finds | Severity |
+|---|---|---|
+| SEC001 | Secret with a real value in `appsettings*.json` | Critical if git tracks the file, High outside a git repository, otherwise Medium |
+| SEC002 | Known token formats and private keys in text files | Same as SEC001 |
+| SEC003 | Secret written in C# code | Same as SEC001, but Low in test projects |
+| SEC004 | `.env` file that git tracks or does not ignore | Critical or Medium |
+| AUTH001 | Controller endpoint without `[Authorize]`, `[AllowAnonymous]` or a global policy | High, or Low for usual public endpoints such as login |
+| AUTH002 | JWT validation switched off | High; Medium for `RequireHttpsMetadata`; Low when only for development or for reading an expired token |
+| AUTH003 | CORS open to every website | High with credentials, otherwise Medium; Low when only for development |
+| AUTH004 | Public diagnostic endpoint, such as `env-check` | High |
+
+Reports never contain the value of a secret, and `.env` files are never opened.
+
+## Limits
+
+Every report ends with what was **not** checked. "No findings" does not prove that an app is secure. The biggest gap is logic, such as user B reading user A's record: that needs a person or an integration test.
+
+Not checked yet: git history, vulnerable packages, passwords in YAML and Docker files, minimal API endpoints, injection, and Angular code.
+
+## Add a rule
+
+1. Write a class that implements `IRule` in `src/SecCheck/Rules/`. Never put a secret's value in the message.
+2. Add it to `RuleSet.All`.
+3. Test a vulnerable case, a safe case and a case that only looks vulnerable. `TestFolder` creates the project to scan.

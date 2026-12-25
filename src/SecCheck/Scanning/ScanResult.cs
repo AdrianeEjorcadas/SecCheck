@@ -1,0 +1,19 @@
+using SecCheck.Rules;
+
+namespace SecCheck.Scanning;
+
+public sealed record ScanResult(
+    string Root,
+    int FileCount,
+    IReadOnlyList<Finding> Findings,
+    IReadOnlyList<Gap> Gaps)
+{
+    public bool IsComplete => !Gaps.Any(g => g.IsFailure);
+
+    /// <summary>
+    /// 0 when nothing reaches <paramref name="failOn"/>, 1 when something does, 2 when the scan is incomplete.
+    /// Incomplete wins, because its findings may not be all of them.
+    /// </summary>
+    public int ExitCode(Severity? failOn) =>
+        !IsComplete ? 2 : Findings.Any(f => f.Severity >= failOn) ? 1 : 0;
+}

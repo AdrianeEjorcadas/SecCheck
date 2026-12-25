@@ -1,0 +1,123 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using SecCheck.Scanning;
+
+namespace SecCheck.Rules.Secrets;
+
+public sealed class HardcodedSecretRule : IRule
+{
+    private static readonly HashSet<string> SettingMethods =
+        ["UseSetting", "GetValue", "SetEnvironmentVariable", "Add", "TryAdd"];
+
+    public RuleInfo Info { get; } = new(
+        "SEC003",
+        "Secret written in code",
+        "It is the same in every environment, everyone with the code or the compiled file can read it, and changing it "
+            + "needs a new release.",
+        "Read it from configuration, and stop at startup when it is missing. A fallback value is also a hardcoded "
+            + "secret. If it was ever used for real, change it.");
+
+    public IEnumerable<Finding> Check(ScanContext context)
+    {
+        foreach (var file in context.CSharpFiles)
+        {
+            foreach (var literal in file.Root.DescendantNodes().OfType<LiteralExpressionSyntax>())
+            {
+                if (!literal.IsKind(SyntaxKind.StringLiteralExpression)
+                    || TokenFormats.IsMatch(literal.Token.ValueText) // SEC002 reports these.
+                    || Describe(literal) is not { } description)
+                    continue;
+
+                var (severity, exposure) = file.IsTestCode
+                    ? (Severity.Low, "this is test code, so check that it is not used anywhere else")
+                    : Exposure.Of(file.File, context);
+                yield return new Finding(
+                    Info, severity, file.File, CSharpFile.LineOf(literal), $"{description}, and {exposure}");
+            }
+        }
+    }
+
+    private static string? Describe(LiteralExpressionSyntax literal)
+    {
+        var value = literal.Token.ValueText;
+        if (SecretValues.ContainsPassword(value))
+            return "A connection string or address contains a password";
+        if (IsSigningKey(literal) && !SecretValues.IsPlaceholder(value))
+            return "A signing key is created from a fixed text";
+        return SecretValues.LooksLikeSecret(value) && TargetOf(literal) is { } name
+            ? $"{name} has a fixed value"
+            : null;
+    }
+
+    /// <summary>
+    /// True for <c>new SymmetricSecurityKey(Encoding.UTF8.GetBytes("text"))</c>. The text must be converted directly:
+    /// in <c>GetBytes(configuration.GetValue("Jwt:Key"))</c> it is only the name of a setting.
+    /// </summary>
+    private static bool IsSigningKey(LiteralExpressionSyntax literal) =>
+        literal.Parent is ArgumentSyntax
+        {
+            Parent.Parent: InvocationExpressionSyntax
+            {
+                Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "GetBytes" or "FromBase64String" },
+                Parent: ArgumentSyntax { Parent.Parent: ObjectCreationExpressionSyntax creation }
+            }
+        }
+        && creation.Type.ToString().EndsWith("SymmetricSecurityKey", StringComparison.Ordinal);
+
+    /// <summary>The name of the secret that the literal is the value of, or null when it is not one.</summary>
+    private static string? TargetOf(LiteralExpressionSyntax literal) => literal.Parent switch
+    {
+        EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax variable } => Secret(variable.Identifier.ValueText),
+        EqualsValueClauseSyntax { Parent: PropertyDeclarationSyntax property } => Secret(property.Identifier.ValueText),
+        EqualsValueClauseSyntax { Parent: ParameterSyntax parameter } => Secret(parameter.Identifier.ValueText),
+        AssignmentExpressionSyntax assignment when assignment.Right == literal => SecretIn(assignment.Left),
+
+        // configuration["Jwt:Key"] ?? "fallback", and password == "backdoor"
+        BinaryExpressionSyntax binary when binary.Kind()
+                is SyntaxKind.CoalesceExpression or SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression =>
+            SecretIn(binary.Left == literal ? binary.Right : binary.Left),
+
+        // { "Jwt:Key", "value" }
+        InitializerExpressionSyntax { Expressions: [LiteralExpressionSyntax key, var second] } when second == literal =>
+            SecretIn(key),
+
+        ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax call } list } argument =>
+            SecretArgument(call, list.Arguments, argument),
+        ArgumentSyntax { NameColon.Name.Identifier.ValueText: var name } => Secret(name),
+        _ => null
+    };
+
+    private static string? SecretArgument(
+        InvocationExpressionSyntax call, SeparatedSyntaxList<ArgumentSyntax> arguments, ArgumentSyntax argument)
+    {
+        if (argument.NameColon is { } named)
+            return Secret(named.Name.Identifier.ValueText);
+        if (arguments.IndexOf(argument) != 1)
+            return null;
+
+        // UserManager.CreateAsync(user, "password")
+        var method = (call.Expression as MemberAccessExpressionSyntax)?.Name.Identifier.ValueText;
+        if (method is "CreateAsync" or "AddPasswordAsync")
+            return $"The password in {method}";
+
+        // UseSetting("Jwt:Key", "value") and GetValue("Jwt:Key", "fallback"). Only known methods, because the first
+        // text is shown in the report, and in Login("...", "...") it could be a secret itself.
+        return method is not null && SettingMethods.Contains(method) ? SecretIn(arguments[0].Expression) : null;
+    }
+
+    private static string? SecretIn(ExpressionSyntax expression) => expression switch
+    {
+        IdentifierNameSyntax identifier => Secret(identifier.Identifier.ValueText),
+        MemberAccessExpressionSyntax member => Secret(member.Name.Identifier.ValueText),
+        LiteralExpressionSyntax { Token.Value: string setting } => SecretSetting(setting),
+        ElementAccessExpressionSyntax { ArgumentList.Arguments: [var key] } => SecretIn(key.Expression),
+        ImplicitElementAccessSyntax { ArgumentList.Arguments: [var key] } => SecretIn(key.Expression),
+        InvocationExpressionSyntax { ArgumentList.Arguments: [var key, ..] } => SecretIn(key.Expression),
+        _ => null
+    };
+
+    private static string? Secret(string name) => SecretNames.IsSecret(name) ? $"\"{name}\"" : null;
+
+    private static string? SecretSetting(string path) => SecretNames.IsSecretSetting(path) ? $"\"{path}\"" : null;
+}
