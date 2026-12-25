@@ -54,7 +54,8 @@ public sealed class GitInfo
         };
     }
 
-    private string? FindRepository(string folder)
+    /// <summary>The root of the repository that contains the folder, or null.</summary>
+    public string? FindRepository(string folder)
     {
         if (_repositoryByFolder.TryGetValue(folder, out var known))
             return known;

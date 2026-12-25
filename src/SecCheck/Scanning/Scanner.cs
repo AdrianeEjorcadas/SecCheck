@@ -32,6 +32,7 @@ public static class Scanner
 
         return new ScanResult(
             context.Root,
+            context.Git.FindRepository(context.Root),
             context.Files.Count,
             reported,
             ignored,

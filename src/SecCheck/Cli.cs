@@ -19,9 +19,14 @@ public static class Cli
         };
         failOn.AcceptOnlyFromAmong("critical", "high", "medium", "low", "none");
         var json = new Option<FileInfo?>("--json") { Description = "Also write the report to this JSON file" };
+        var html = new Option<FileInfo?>("--html") { Description = "Also write the report to this HTML file" };
+        var sarif = new Option<FileInfo?>("--sarif")
+        {
+            Description = "Also write the report to this SARIF file, for GitHub code scanning"
+        };
         var command = new RootCommand("Checks the source code of .NET projects for security problems.")
         {
-            path, failOn, json
+            path, failOn, json, html, sarif
         };
 
         command.SetAction(parsed =>
@@ -35,7 +40,18 @@ public static class Cli
 
             var result = Scanner.Scan(folder.FullName, RuleSet.All);
             new ConsoleReporter(useColour).Write(result, output);
-            if (parsed.GetValue(json) is { } file && !TryWriteJson(result, file, error))
+
+            (IReporter Reporter, FileInfo? File)[] reports =
+            [
+                (new JsonReporter(), parsed.GetValue(json)),
+                (new HtmlReporter(DateTimeOffset.Now), parsed.GetValue(html)),
+                (new SarifReporter(), parsed.GetValue(sarif))
+            ];
+            var allWritten = true;
+            foreach (var (reporter, file) in reports)
+                allWritten &= file is null || TryWrite(reporter, result, file, error);
+
+            if (!allWritten)
                 return Failed;
             return result.ExitCode(ParseThreshold(parsed.GetRequiredValue(failOn)));
         });
@@ -54,17 +70,17 @@ public static class Cli
         return parseResult.Errors.Count > 0 ? Failed : exitCode;
     }
 
-    private static bool TryWriteJson(ScanResult result, FileInfo file, TextWriter error)
+    private static bool TryWrite(IReporter reporter, ScanResult result, FileInfo file, TextWriter error)
     {
         try
         {
             using var writer = file.CreateText();
-            new JsonReporter().Write(result, writer);
+            reporter.Write(result, writer);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            error.WriteLine($"Could not write the JSON report to {file.FullName}");
+            error.WriteLine($"Could not write the report to {file.FullName}");
             return false;
         }
     }

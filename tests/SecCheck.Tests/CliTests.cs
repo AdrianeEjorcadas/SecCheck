@@ -68,12 +68,16 @@ public sealed class CliTests : IDisposable
             .With("App/.env", $"PASSWORD={marker}-8")
             .WithGit("App/.env");
         var json = Path.Combine(_folder.Root, "report.json");
+        var html = Path.Combine(_folder.Root, "report.html");
+        var sarif = Path.Combine(_folder.Root, "report.sarif");
 
-        Run(_folder.Root, "--json", json);
+        Run(_folder.Root, "--json", json, "--html", html, "--sarif", sarif);
 
         Assert.All(["SEC001", "SEC002", "SEC003", "SEC004"], id => Assert.Contains(id, _output.ToString()));
         Assert.DoesNotContain(marker, _output.ToString() + _error);
         Assert.DoesNotContain(marker, File.ReadAllText(json));
+        Assert.DoesNotContain(marker, File.ReadAllText(html));
+        Assert.DoesNotContain(marker, File.ReadAllText(sarif));
     }
 
     [Fact]
@@ -118,8 +122,14 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
-    public void A_json_path_that_cannot_be_written_gives_2() =>
-        Assert.Equal(2, Run(_folder.Root, "--json", Path.Combine(_folder.Root, "missing", "report.json")));
+    public void A_report_that_cannot_be_written_gives_2_but_the_others_are_written()
+    {
+        var html = Path.Combine(_folder.Root, "report.html");
+
+        Assert.Equal(2, Run(
+            _folder.Root, "--json", Path.Combine(_folder.Root, "missing", "report.json"), "--html", html));
+        Assert.True(File.Exists(html));
+    }
 
     private int Run(params string[] args) => Cli.Run(args, _output, _error, useColour: false);
 }
