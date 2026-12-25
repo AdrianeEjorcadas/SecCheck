@@ -94,11 +94,12 @@ public sealed class SecretRuleTests : IDisposable
         _folder.With("README.md", $"one\ntwo {GitHubToken}")
             .With("App/appsettings.json", $$"""{ "GitHub": { "Token": "{{GitHubToken}}" } }""")
             .With("App/A.cs", $$"""class A { string token = "{{GitHubToken}}"; }""")
-            .With(".env.example", GitHubToken);
+            .With(".env.example", GitHubToken)
+            .With("example.env", GitHubToken);
 
         var findings = _folder.Scan([.. RuleSet.All]).Findings;
 
-        Assert.Equal(4, findings.Count);
+        Assert.Equal(5, findings.Count);
         Assert.All(findings, f => Assert.Equal("SEC002", f.Rule.Id));
         Assert.Equal(2, findings.Single(f => f.File.Name == "README.md").Line);
     }
@@ -183,11 +184,14 @@ public sealed class SecretRuleTests : IDisposable
     public void Env_file_is_reported_unless_git_ignores_it()
     {
         _folder.With(".gitignore", "ignored/").With("ignored/.env", "").With("new/.env", "").With("tracked/.env", "")
-            .With(".env.example", "")
-            .WithGit("tracked/.env", ".env.example");
+            .With("tracked/prod.env", "").With("new/.envrc", "").With(".env.example", "").With("example.env", "")
+            .WithGit("tracked/.env", "tracked/prod.env", ".env.example", "example.env");
 
         Assert.Equal(
-            [("tracked/.env", Severity.Critical), ("new/.env", Severity.Medium)],
+            [
+                ("tracked/.env", Severity.Critical), ("tracked/prod.env", Severity.Critical),
+                ("new/.env", Severity.Medium), ("new/.envrc", Severity.Medium)
+            ],
             _folder.Scan(new EnvFileRule()).Findings.Select(f => (f.File.RelativePath, f.Severity)));
     }
 

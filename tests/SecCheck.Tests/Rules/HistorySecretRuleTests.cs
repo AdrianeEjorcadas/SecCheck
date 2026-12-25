@@ -139,16 +139,18 @@ public sealed class HistorySecretRuleTests : IDisposable
             Scan().Findings.Select(f => f.File.RelativePath).Order(StringComparer.Ordinal));
     }
 
-    [Fact]
-    public void Deleted_env_file_is_found_by_its_name()
+    [Theory]
+    [InlineData(".env")]
+    [InlineData("prod.env")]
+    public void Deleted_env_file_is_found_by_its_name(string name)
     {
-        _folder.With("App/.env", "ghp_" + new string('1', 36)).With("App/.env.example", "KEY=").Commit();
-        File.Delete(Path.Combine(_folder.Root, "App/.env"));
+        _folder.With($"App/{name}", Token).With("App/.env.example", "KEY=").Commit();
+        File.Delete(Path.Combine(_folder.Root, "App", name));
         var second = _folder.With("App/.env.example", "").Commit();
 
         var finding = Assert.Single(Scan().Findings);
 
-        Assert.StartsWith(".env in ", finding.Subject);
+        Assert.StartsWith($"{name} in ", finding.Subject);
         Assert.DoesNotContain(second, finding.Subject);
         Assert.StartsWith("This file was in git, and its contents were not read.", finding.Message);
     }

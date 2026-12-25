@@ -70,7 +70,8 @@ public sealed class CliTests : IDisposable
             .With("web/a.ts", $"const a = env.a || '{marker}Password' || '{marker}-12';")
             .With("App/appsettings.Broken.json", $$"""{ "Password": "{{marker}}-7", {{marker}}""")
             .With("App/.env", $"PASSWORD={marker}-8")
-            .WithGit("App/.env")
+            .With("App/prod.env", $"PASSWORD={marker}-13")
+            .WithGit("App/.env", "App/prod.env")
             .With("App/appsettings.Old.json", $$"""{ "Password": "{{marker}}-9" }""");
         _folder.Commit();
         _folder.With("App/appsettings.Old.json", "{}");

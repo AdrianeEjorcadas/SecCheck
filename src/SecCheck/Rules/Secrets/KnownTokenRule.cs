@@ -8,7 +8,8 @@ public sealed class KnownTokenRule : IRule
     {
         ".cs", ".csproj", ".props", ".targets", ".json", ".xml", ".config", ".yml", ".yaml", ".toml", ".ini",
         ".ts", ".js", ".mjs", ".cjs", ".tsx", ".jsx", ".html", ".cshtml", ".razor", ".sql", ".http", ".rest",
-        ".ps1", ".sh", ".cmd", ".bat", ".md", ".txt", ".pem", ".key", ".npmrc", ".example", ".sample", ".template"
+        ".ps1", ".sh", ".cmd", ".bat", ".md", ".txt", ".pem", ".key", ".npmrc", ".example", ".sample", ".template",
+        ".env" // Only templates such as example.env get here. The others are never opened.
     };
 
     public RuleInfo Info { get; } = new(

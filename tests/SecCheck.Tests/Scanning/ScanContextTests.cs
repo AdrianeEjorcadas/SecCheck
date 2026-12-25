@@ -20,14 +20,32 @@ public sealed class ScanContextTests : IDisposable
     [Fact]
     public void Env_files_are_kept_apart_and_cannot_be_read()
     {
-        _folder.With(".env", "").With("web/.env.production", "").With(".env.example", "");
+        _folder.With(".env", "").With("web/.env.production", "").With("web/prod.env", "").With(".env.example", "");
 
         var context = Context();
 
-        Assert.Equal([".env", "web/.env.production"], context.EnvFiles.Select(f => f.RelativePath));
+        Assert.Equal([".env", "web/.env.production", "web/prod.env"], context.EnvFiles.Select(f => f.RelativePath));
         Assert.Equal([".env.example"], context.Files.Select(f => f.RelativePath));
-        Assert.Throws<InvalidOperationException>(() => context.ReadText(context.EnvFiles[0]));
+        Assert.All(context.EnvFiles, file => Assert.Throws<InvalidOperationException>(() => context.ReadText(file)));
     }
+
+    [Theory]
+    [InlineData(".env", true)]
+    [InlineData(".env.production", true)]
+    [InlineData(".env.example.local", true)]
+    [InlineData("prod.env", true)]
+    [InlineData("docker.PROD.ENV", true)]
+    [InlineData("samples.env", true)]
+    [InlineData(".envrc", true)]
+    [InlineData(".env.example", false)]
+    [InlineData("example.env", false)]
+    [InlineData("prod.Sample.env", false)]
+    [InlineData("prod.env.template", false)]
+    [InlineData("app.env.ts", false)]
+    [InlineData("vite-env.d.ts", false)]
+    [InlineData("env", false)]
+    public void Env_file_is_known_by_its_name(string name, bool expected) =>
+        Assert.Equal(expected, FileCollector.IsEnvFile(name));
 
     [LinkFact]
     public void Link_to_a_file_is_not_followed_but_noted()
