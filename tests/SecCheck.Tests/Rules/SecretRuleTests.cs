@@ -19,6 +19,8 @@ public sealed class SecretRuleTests : IDisposable
     [InlineData("""{ "ConnectionStrings": { "Db": "Host=x;Username=a;Password=s3cret" } }""", "\"ConnectionStrings:Db\"")]
     [InlineData("""{ "Redis": "redis://user:s3cret@host:6379" }""", "\"Redis\"")]
     [InlineData("""{ "Mail": [ { "Password": "s3cret" } ] }""", "\"Mail:Password\"")]
+    [InlineData("""{ "Redis": "redis://app:${PASS}@one,redis://app:s3cret@two" }""", "\"Redis\"")]
+    [InlineData("""{ "Db": "Host=x;Password=<set me>;Pwd=s3cret" }""", "\"Db\"")]
     public void Appsettings_with_a_real_secret_is_found(string json, string name)
     {
         var finding = Assert.Single(ScanAppSettings(json));
@@ -35,6 +37,7 @@ public sealed class SecretRuleTests : IDisposable
     [InlineData("""{ "Db": "Host=localhost;Password=${DB_PASSWORD}" }""")]
     [InlineData("""{ "Links": { "ResetPassword": "/reset-password", "Key": "plain" } }""")]
     [InlineData("""{ "Jwt": { /* "Key": "s3cret" */ "ExpiryMinutes": 15, }, }""")]
+    [InlineData("""{ "Redis": "redis://app:${FIRST}@one,redis://app:${SECOND}@two" }""")]
     public void Appsettings_without_a_real_secret_is_not_reported(string json) => Assert.Empty(ScanAppSettings(json));
 
     [Fact]
@@ -143,6 +146,8 @@ public sealed class SecretRuleTests : IDisposable
     [InlineData("""object C = new Azure.Identity.ClientSecretCredential(tenant, client, "s3cret-value");""")]
     [InlineData("""void M() { options.UseNpgsql($"Host={host};Password=s3cret"); }""")]
     [InlineData("""void M() { options.UseNpgsql($"Host={host};Password=s3cret;Database={name}"); }""")]
+    [InlineData("""void M() { options.UseNpgsql($"Host=x;Password={first};Pwd=s3cret"); }""")]
+    [InlineData("""void M() { options.UseNpgsql($"Host=x;Password=s3cret-value{more}"); }""")]
     public void Hardcoded_secret_is_found(string member)
     {
         var finding = Assert.Single(ScanCode(member));
@@ -200,6 +205,8 @@ public sealed class SecretRuleTests : IDisposable
     [InlineData("""string dbPassword = isLocal == "s3cret-value" ? Read() : "";""")]
     [InlineData("""void M() { options.UseNpgsql($"Host=x;Password={first}-{second}"); }""")]
     [InlineData("""void M() { Connect($"postgres://{user}:{password}@{host}/db1"); }""")]
+    [InlineData("""void M() { Connect($"https://api:key-{apiKey}@host"); }""")]
+    [InlineData("""void M() { options.UseNpgsql($"Host=x;Password='{password}';Timeout=30"); }""")]
     [InlineData("""object C = new NetworkCredential("admin-user-1", password);""")]
     [InlineData("""object C = new NetworkCredential("admin", "<password>");""")]
     [InlineData("""object C = new NetworkCredential("admin", config["Smtp:Password1"]);""")]

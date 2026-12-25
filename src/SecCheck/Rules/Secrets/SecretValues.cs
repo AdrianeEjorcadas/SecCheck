@@ -5,6 +5,9 @@ namespace SecCheck.Rules.Secrets;
 /// <summary>Decides from a value whether it is a real secret, or something like a placeholder or a label.</summary>
 public static partial class SecretValues
 {
+    /// <summary>Stands for a part of a text that is only known when the app runs, such as <c>{host}</c>.</summary>
+    public const char Unknown = '\0';
+
     private const int LongEnoughForAKey = 24;
 
     private static readonly string[] PlaceholderWords =
@@ -43,10 +46,24 @@ public static partial class SecretValues
     /// <summary>True for a connection string or URL that has a real password in it.</summary>
     public static bool ContainsPassword(string value) => PasswordIn(value) is not null;
 
-    public static string? PasswordIn(string value) =>
-        PasswordInText().Match(value) is { Success: true } match && !IsPlaceholder(match.Groups["value"].Value)
-            ? match.Groups["value"].Value
-            : null;
+    /// <summary>
+    /// The first real password in a connection string or URL, or null. When an unknown part follows, the fixed start has to
+    /// look like a secret itself: <c>key-{apiKey}</c> has none.
+    /// </summary>
+    public static string? PasswordIn(string value)
+    {
+        for (var match = PasswordInText().Match(value); match.Success; match = match.NextMatch())
+        {
+            var password = match.Groups["value"].Value;
+            var end = password.IndexOf(Unknown);
+            if (end < 0 && !IsPlaceholder(password))
+                return password;
+            if (end >= 0 && LooksLikeSecret(password[..end]))
+                return password[..end];
+        }
+
+        return null;
+    }
 
     [GeneratedRegex(
         """(^|;)\s*(password|pwd|accountkey|sharedaccesskey)\s*=\s*(?<value>[^;]+)|://[^\s/:@]+:(?<value>[^\s/@]+)@""",

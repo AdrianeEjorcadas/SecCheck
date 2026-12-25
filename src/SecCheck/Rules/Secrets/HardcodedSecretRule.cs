@@ -7,9 +7,6 @@ namespace SecCheck.Rules.Secrets;
 
 public sealed class HardcodedSecretRule : IRule
 {
-    /// <summary>Stands for a value in an interpolated string that is only known when the app runs.</summary>
-    private const char Unknown = '\0';
-
     private static readonly HashSet<string> SettingMethods =
         ["UseSetting", "GetValue", "SetEnvironmentVariable", "Add", "TryAdd"];
 
@@ -99,15 +96,15 @@ public sealed class HardcodedSecretRule : IRule
         LiteralExpressionSyntax literal when literal.Kind()
             is SyntaxKind.StringLiteralExpression or SyntaxKind.Utf8StringLiteralExpression => literal.Token.ValueText,
         InterpolatedStringExpressionSyntax text => string.Concat(text.Contents.Select(part =>
-            part is InterpolatedStringTextSyntax fixedPart ? fixedPart.TextToken.ValueText : Unknown.ToString())),
+            part is InterpolatedStringTextSyntax fixedPart ? fixedPart.TextToken.ValueText : SecretValues.Unknown.ToString())),
         _ => null
     };
 
     private static (string Subject, string Description)? Describe(ExpressionSyntax text, string value)
     {
-        if (SecretValues.PasswordIn(value) is { } password && !password.Contains(Unknown))
+        if (SecretValues.ContainsPassword(value))
             return ("connection string", "A connection string or address contains a password");
-        if (value.Contains(Unknown) || SecretValues.IsPlaceholder(value))
+        if (value.Contains(SecretValues.Unknown) || SecretValues.IsPlaceholder(value))
             return null;
 
         var result = WithConversions(text);
