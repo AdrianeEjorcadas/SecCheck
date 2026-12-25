@@ -15,8 +15,10 @@ internal sealed partial class MinimalEndpointFinder
     private static readonly Dictionary<string, string> Verbs = new()
     {
         ["MapGet"] = "GET", ["MapPost"] = "POST", ["MapPut"] = "PUT", ["MapDelete"] = "DELETE", ["MapPatch"] = "PATCH",
-        ["MapMethods"] = "Any method"
+        ["MapMethods"] = "Any method", ["Map"] = "Any method", ["MapFallback"] = "Fallback"
     };
+
+    private static readonly HashSet<string> RouteBuilders = ["WebApplication", "IEndpointRouteBuilder", "RouteGroupBuilder"];
 
     /// <summary>These add endpoints whose code is in a package.</summary>
     private static readonly HashSet<string> FromPackages =
@@ -31,6 +33,7 @@ internal sealed partial class MinimalEndpointFinder
     private readonly ProjectMap _projects;
     private readonly ILookup<string, InvocationExpressionSyntax> _calls;
     private readonly ILookup<string, MethodDeclarationSyntax> _methods;
+    private readonly ILookup<string, LocalFunctionStatementSyntax> _localFunctions;
     private readonly Dictionary<string, GlobalPolicyState> _policies = [];
 
     private MinimalEndpointFinder(ScanContext context, ProjectMap projects)
@@ -41,6 +44,7 @@ internal sealed partial class MinimalEndpointFinder
             .SelectMany(file => file.Root.DescendantNodes()).ToList();
         _calls = nodes.OfType<InvocationExpressionSyntax>().ToLookup(call => call.MethodName() ?? "");
         _methods = nodes.OfType<MethodDeclarationSyntax>().ToLookup(method => method.Identifier.ValueText);
+        _localFunctions = nodes.OfType<LocalFunctionStatementSyntax>().ToLookup(local => local.Identifier.ValueText);
     }
 
     public static IEnumerable<Endpoint> Find(ScanContext context, ProjectMap projects)
@@ -69,13 +73,25 @@ internal sealed partial class MinimalEndpointFinder
 
         var isDescription = name == "MapOpenApi";
         var arguments = call.ArgumentList.Arguments;
-        if (!isDescription && (!Verbs.ContainsKey(name) || arguments.Count < 2))
+        if (!isDescription && (!Verbs.ContainsKey(name) || arguments.Count < (name == "MapFallback" ? 1 : 2)))
             return null;
 
         var handler = isDescription ? null : arguments[^1].Expression;
+        var addsEndpoint = name == "Map" ? AddsEndpoint(target, arguments) : true;
+        if (addsEndpoint == false || name is "Map" or "MapFallback" && OnlyRefuses(handler!))
+            return null;
+
         var ways = WaysTo(call, builder, handler);
-        var route = isDescription ? "/openapi" : Combine(ways[0].Prefix, TextOf(arguments[0].Expression));
+        var path = arguments.Count > 1 ? TextOf(arguments[0].Expression) : "";
+        var route = isDescription ? "/openapi" : Combine(ways[0].Prefix, path);
         var verb = isDescription ? "GET" : Verbs[name];
+        if (addsEndpoint is null)
+        {
+            if (Judge(file, $"{verb} {route}", ways) is Access.Undecided or Access.AuthorizeIgnored)
+                _context.AddLimit($"{file.File.RelativePath}: {verb} {route}: the scan cannot see whether this Map adds an endpoint");
+            return null;
+        }
+
         return new Endpoint(
             file, CSharpFile.LineOf(target.Name), verb, route, Controller: "", handler?.MemberName() ?? "",
             Judge(file, $"{verb} {route}", ways), HasCommentedLogin(call))
@@ -85,6 +101,45 @@ internal sealed partial class MinimalEndpointFinder
             IsDevelopmentOnly = ways.All(way => way.IsDevelopmentOnly)
         };
     }
+
+    /// <summary>
+    /// Whether Map adds an endpoint. It can also add a separate pipeline, or belong to something else, such as an object
+    /// mapper. Null when the scan cannot see which.
+    /// </summary>
+    private bool? AddsEndpoint(MemberAccessExpressionSyntax target, SeparatedSyntaxList<ArgumentSyntax> arguments)
+    {
+        if (target.Name is GenericNameSyntax || arguments.Count != 2)
+            return false;
+
+        var (route, handler) = (arguments[0].Expression, arguments[1].Expression);
+        var isText = route.IsKind(SyntaxKind.StringLiteralExpression) || route is InterpolatedStringExpressionSyntax;
+        return MapHandler.KindOf(handler, [.. MethodsFor(handler).Select(method => method.Parameters)]) switch
+        {
+            MapHandlerKind.Pipeline or MapHandlerKind.None => false,
+            MapHandlerKind.Endpoint when IsRouteBuilder(target.Expression) || TextOf(route).StartsWith('/') => true,
+            MapHandlerKind.Unclear when !isText && !IsRouteBuilder(target.Expression) => false, // mapper.Map(source, target)
+            _ => null
+        };
+    }
+
+    private static bool IsRouteBuilder(ExpressionSyntax builder) => builder switch
+    {
+        InvocationExpressionSyntax call => call.MethodName() == "Build" || call.CallChain().Contains("MapGroup"),
+        IdentifierNameSyntax { Identifier.ValueText: var name } => Declaration(builder, name) switch
+        {
+            ParameterSyntax { Type: { } type } => RouteBuilders.Contains(type.SimpleName()),
+            VariableDeclaratorSyntax { Initializer.Value: InvocationExpressionSyntax value } => IsRouteBuilder(value),
+            _ => false
+        },
+        _ => false
+    };
+
+    /// <summary><c>() => Results.NotFound()</c>: everyone gets the same answer, so there is nothing to protect.</summary>
+    private static bool OnlyRefuses(ExpressionSyntax handler) =>
+        handler is LambdaExpressionSyntax { ExpressionBody: InvocationExpressionSyntax answer }
+        && answer.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "NotFound" } method
+        && method.Expression.MemberName() is "Results" or "TypedResults"
+        && answer.ArgumentList.DescendantNodes().OfType<SimpleNameSyntax>().All(name => name.Parent is NameEqualsSyntax);
 
     private void NotePackage(CSharpFile file, InvocationExpressionSyntax call, ExpressionSyntax builder, string name)
     {
@@ -363,21 +418,30 @@ internal sealed partial class MinimalEndpointFinder
         IEnumerable<AttributeListSyntax> lists = handler switch
         {
             LambdaExpressionSyntax lambda => lambda.AttributeLists,
-            IdentifierNameSyntax name =>
-                handler.SyntaxTree.GetRoot().DescendantNodes().OfType<LocalFunctionStatementSyntax>()
-                    .Where(local => local.Identifier.ValueText == name.Identifier.ValueText)
-                    .SelectMany(local => local.AttributeLists)
-                    .Concat(AttributesOn(name.Identifier.ValueText, TypeAround(handler))),
-            MemberAccessExpressionSyntax member =>
-                AttributesOn(member.Name.Identifier.ValueText, member.Expression.MemberName()),
-            _ => []
+            _ => MethodsFor(handler).SelectMany(method => method.Attributes)
         };
         return lists.SelectMany(list => list.Attributes).Select(attribute => MarkOf(attribute.SimpleName()))
             .Aggregate(Marks.None, (all, next) => all | next);
     }
 
-    private IEnumerable<AttributeListSyntax> AttributesOn(string method, string? type) =>
-        _methods[method].Where(m => TypeAround(m) == type).SelectMany(m => m.AttributeLists);
+    /// <summary>The methods that a handler such as <c>Save</c> or <c>Cars.All</c> can mean. Empty for a lambda.</summary>
+    private IEnumerable<(SyntaxList<AttributeListSyntax> Attributes, ParameterListSyntax Parameters)> MethodsFor(
+        ExpressionSyntax? handler)
+    {
+        return handler switch
+        {
+            IdentifierNameSyntax { Identifier.ValueText: var name } =>
+                _localFunctions[name].Where(local => local.SyntaxTree == handler.SyntaxTree)
+                    .Select(local => (local.AttributeLists, local.ParameterList))
+                    .Concat(In(TypeAround(handler), name)),
+            MemberAccessExpressionSyntax member => In(member.Expression.MemberName(), member.Name.Identifier.ValueText),
+            _ => []
+        };
+
+        IEnumerable<(SyntaxList<AttributeListSyntax>, ParameterListSyntax)> In(string? type, string name) =>
+            _methods[name].Where(method => TypeAround(method) == type)
+                .Select(method => (method.AttributeLists, method.ParameterList));
+    }
 
     private static string? TypeAround(SyntaxNode node) =>
         node.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault()?.Identifier.ValueText;

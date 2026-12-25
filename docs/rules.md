@@ -18,7 +18,7 @@ The details behind each rule: what it finds, how severe it is, and what it canno
 | SEC003 | Secret written in C# or TypeScript | Same as SEC001, but at least High in an Angular app, because every visitor gets the code; Low in C# test projects |
 | SEC004 | `.env` file that git tracks or does not ignore | Critical or Medium |
 | SEC005 | Secret or `.env` file that is in an old commit, but not in the current files | Critical if it was pushed, otherwise High; Low in C# test projects |
-| AUTH001 | Endpoint without a decision about login: no `[Authorize]`, `[AllowAnonymous]` or global policy. Covers controllers and minimal APIs (`MapGet` and similar) | High, or Low for usual public endpoints such as login, and for endpoints that only exist in development |
+| AUTH001 | Endpoint without a decision about login: no `[Authorize]`, `[AllowAnonymous]` or global policy. Covers controllers and minimal APIs (`MapGet`, `Map`, `MapFallback` and similar) | High, or Low for usual public endpoints such as login, and for endpoints that only exist in development |
 | AUTH002 | JWT validation switched off | High; Medium for `RequireHttpsMetadata`; Low when only for development or for reading an expired token |
 | AUTH003 | CORS open to every website | High with credentials, otherwise Medium; Low when only for development |
 | AUTH004 | Public diagnostic endpoint, such as `env-check`, or `MapOpenApi()` outside development | High; Low for `MapOpenApi()` and when only for development |
@@ -50,6 +50,8 @@ SEC005 uses the same checks as SEC001, SEC002 and SEC003 on every old version of
 
 - A login counts on the endpoint, on its handler, on a group around it, or where the method that adds the endpoint is called. If that method is called twice, the least protected call counts.
 - `MapControllers().RequireAuthorization()` and a global `AuthorizeFilter` only protect controllers. A fallback policy protects both.
+- `app.Map("/x", ...)` can add an endpoint or a separate pipeline. The function that it gets shows which. When it doesn't, and nothing in your code protects the address, it is listed under "Not checked". A pipeline, `app.Run` and other middleware are not checked.
+- `Map` and `MapFallback` with only `() => Results.NotFound()` are not reported, because everyone gets the same answer. `MapFallbackToFile` is not reported either: it delivers the start page of an Angular app, which has to be public.
 - `MapHub`, `MapIdentityApi` and similar add endpoints from a package. When nothing in your code protects them, they are listed under "Not checked".
 
 ## How the injection rules decide

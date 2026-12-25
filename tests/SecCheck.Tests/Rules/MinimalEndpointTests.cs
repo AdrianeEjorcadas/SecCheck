@@ -21,6 +21,19 @@ public sealed class MinimalEndpointTests : IDisposable
     [InlineData("""app.MapMethods("/cars", ["GET", "HEAD"], Save);""", "Any method /cars")]
     [InlineData("""app.MapGet("/a", X).RequireAuthorization(); app.MapGet("/b", X);""", "GET /b")]
     [InlineData("""app.MapGroup("/a").RequireAuthorization(); app.MapGroup("/a").MapGet("/b", X);""", "GET /a/b")]
+    [InlineData("""app.Map("/cars", () => "x");""", "Any method /cars")]
+    [InlineData("""app.MapGroup("/api").Map("/cars", (int id, Db db) => "x");""", "Any method /api/cars")]
+    [InlineData("""app.Map("/cars", (HttpContext context) => Save(context));""", "Any method /cars")]
+    [InlineData("""app.Map("/cars", context => context.Response.WriteAsync("x"));""", "Any method /cars")]
+    [InlineData("""app.Map("/cars", context => { Log(context.User); return Save(context); });""", "Any method /cars")]
+    [InlineData("""app.Map("/cars", async c => await Handle(c));""", "Any method /cars")]
+    [InlineData("""app.Map("/cars", All); static string All(Db db) => "x";""", "Any method /cars")]
+    [InlineData("""app.Map("cars", () => "x");""", "Any method /cars")]
+    [InlineData("""app.Map(Routes.Cars, () => "x");""", "Any method /{?}")]
+    [InlineData("""app.UseEndpoints(routes => routes.Map("/cars", () => "x"));""", "Any method /cars")]
+    [InlineData("""app.MapFallback(() => Results.NotFound(Find()));""", "Fallback /")]
+    [InlineData("""app.MapFallback(X);""", "Fallback /")]
+    [InlineData("""app.MapGroup("/api").MapFallback("{**rest}", X);""", "Fallback /api/{**rest}")]
     public void Open_endpoint_is_found_with_its_whole_route(string code, string expected)
     {
         var finding = Assert.Single(Scan(code).Findings);
@@ -41,8 +54,22 @@ public sealed class MinimalEndpointTests : IDisposable
     [InlineData("""var api = app.MapGroup("/api"); api.WithTags("x").RequireAuthorization(); api.MapGet("/cars", X);""")]
     [InlineData("""var cars = app.MapGet("/cars", X); cars.RequireAuthorization();""")]
     [InlineData("""var api = app.MapGroup("/").RequireAuthorization(); api.MapGroup("/public").AllowAnonymous().MapGet("/cars", X);""")]
-    [InlineData("""mapper.Map(a, b); app.Map("/x", branch => branch.Run(X)); cache.MapGet("one argument");""")]
+    [InlineData("""app.Map("/cars", () => "x").RequireAuthorization();""")]
+    [InlineData("""app.Map("/cars", X).AllowAnonymous();""")]
+    [InlineData("""app.MapFallback(X).RequireAuthorization();""")]
+    [InlineData("""b.SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build()); app.Map("/cars", X);""")]
     public void Endpoint_with_a_decision_is_not_reported(string code) => AssertNothing(Scan(code));
+
+    [Theory]
+    [InlineData("""app.Map("/x", branch => branch.Run(X));""")]
+    [InlineData("""app.Map("/x", branch => { var a = branch.ApplicationServices; branch.UseRouting(); });""")]
+    [InlineData("""app.Map("/x", (IApplicationBuilder branch) => Add(branch));""")]
+    [InlineData("""app.Map("/x", Add); static void Add(IApplicationBuilder branch) { }""")]
+    [InlineData("""app.Map("/x", true, branch => Add(branch));""")]
+    [InlineData("""mapper.Map(a, b); mapper.Map("a", "b"); mapper.Map<Car>("Name", car => car.Name); cache.MapGet("one argument");""")]
+    [InlineData("""app.MapFallbackToFile("index.html");""")]
+    [InlineData("""app.Map("/api/{**rest}", () => Results.NotFound()); app.MapFallback(() => TypedResults.NotFound(new { Message = "x" }));""")]
+    public void Method_that_adds_no_endpoint_to_protect_is_not_reported(string code) => AssertNothing(Scan(code));
 
     [Fact]
     public void Allow_anonymous_on_a_group_beats_a_login_on_the_endpoint()
@@ -160,6 +187,10 @@ public sealed class MinimalEndpointTests : IDisposable
     [InlineData("""app.MapGet("/cars", X).RequirePermission("x");""", "authorization method whose code is not in this folder")]
     [InlineData("""app.MapGet("/cars", X).AddEndpointFilter<ApiKeyFilter>();""", "authorization method whose code is not in this folder")]
     [InlineData("""app.MapHub<Chat>("/chat");""", "MapHub adds endpoints from a package")]
+    [InlineData("""app.Map("/cars", X);""", "Any method /cars: the scan cannot see whether this Map adds an endpoint")]
+    [InlineData("""app.Map("/cars", c => Handle(c));""", "cannot see whether this Map adds an endpoint")]
+    [InlineData("""app.Map(Routes.Cars, pipeline);""", "Any method /{?}: the scan cannot see whether this Map adds an endpoint")]
+    [InlineData("""other.Map("cars", () => "x");""", "cannot see whether this Map adds an endpoint")]
     [InlineData("""static class A { static void Add(WebApplication app) => app.MapGet("/cars", X); }""", "cannot see where the method")]
     public void What_the_scan_cannot_see_is_a_limit(string code, string expected)
     {
@@ -188,6 +219,7 @@ public sealed class MinimalEndpointTests : IDisposable
     [Theory]
     [InlineData("""app.MapGet("/env-check", X).AllowAnonymous();""", Severity.High)]
     [InlineData("""app.MapGet("/status", GetDebugInfo);""", Severity.High)]
+    [InlineData("""app.Map("/debug", () => "x");""", Severity.High)]
     [InlineData("""if (app.Environment.IsDevelopment()) { app.MapGet("/debug", X); }""", Severity.Low)]
     [InlineData("""app.MapOpenApi();""", Severity.Low)]
     [InlineData("""app.MapGet("/debug", X).RequireAuthorization("Admin");""", null)]
