@@ -17,12 +17,25 @@ public sealed class ConsoleReporter(bool useColour) : IReporter
             output.WriteLine($"{Colour(severity)} {rule.Id} {rule.Title}");
             foreach (var finding in group)
             {
-                output.WriteLine($"  {Clean(Location(finding))}");
+                output.WriteLine($"  {Clean(Location(finding))}  {Clean(finding.Subject)}");
                 output.WriteLine($"    {Clean(finding.Message)}");
             }
 
             output.WriteLine($"  Why: {rule.Why}");
             output.WriteLine($"  Fix: {rule.Fix}");
+        }
+
+        if (result.Ignored.Count > 0)
+        {
+            output.WriteLine();
+            output.WriteLine($"Ignored by {IgnoreFile.FileName}");
+        }
+
+        foreach (var (finding, reason) in result.Ignored)
+        {
+            output.WriteLine(
+                $"  {Colour(finding.Severity)} {finding.Rule.Id} {Clean(Location(finding))}  {Clean(finding.Subject)}");
+            output.WriteLine($"    Reason: {Clean(reason)}");
         }
 
         output.WriteLine();
@@ -47,6 +60,8 @@ public sealed class ConsoleReporter(bool useColour) : IReporter
         var summary = counts.Count > 0
             ? $"Found: {string.Join(", ", counts)}."
             : "No findings. This does not prove that the app is secure.";
+        if (result.Ignored.Count > 0)
+            summary += $" Ignored: {result.Ignored.Count}.";
         return result.IsComplete ? summary : $"{summary} The scan is INCOMPLETE, see the [FAILED] lines.";
     }
 

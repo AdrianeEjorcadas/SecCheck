@@ -95,6 +95,29 @@ public sealed class CliTests : IDisposable
     }
 
     [Fact]
+    public void Both_reports_show_what_was_ignored_and_why()
+    {
+        _folder.With("App/appsettings.json", """{ "Password": "s3cret" }""")
+            .With("seccheck.json", """
+                { "ignore": [ {
+                    "rule": "SEC001", "file": "App/appsettings.json", "subject": "Password", "reason": "Local\u001b only"
+                } ] }
+                """);
+        var path = Path.Combine(_folder.Root, "report.json");
+
+        Assert.Equal(0, Run(_folder.Root, "--json", path));
+
+        Assert.Contains("[HIGH] SEC001 App/appsettings.json:1  Password", _output.ToString());
+        Assert.Contains("Reason: Local? only", _output.ToString()); // No control codes in the terminal.
+        Assert.Contains("Ignored: 1.", _output.ToString());
+        using var json = JsonDocument.Parse(File.ReadAllText(path));
+        Assert.Equal(0, json.RootElement.GetProperty("findings").GetArrayLength());
+        var ignored = json.RootElement.GetProperty("ignored")[0];
+        Assert.Equal("Password", ignored.GetProperty("finding").GetProperty("subject").GetString());
+        Assert.StartsWith("Local", ignored.GetProperty("reason").GetString());
+    }
+
+    [Fact]
     public void A_json_path_that_cannot_be_written_gives_2() =>
         Assert.Equal(2, Run(_folder.Root, "--json", Path.Combine(_folder.Root, "missing", "report.json")));
 

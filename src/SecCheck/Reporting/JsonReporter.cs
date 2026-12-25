@@ -25,19 +25,23 @@ public sealed class JsonReporter : IReporter
             result.Root,
             result.FileCount,
             result.IsComplete,
-            Findings = result.Findings.Select(f => new
-            {
-                RuleId = f.Rule.Id,
-                f.Rule.Title,
-                f.Severity,
-                File = f.File.RelativePath,
-                f.Line,
-                f.Message,
-                f.Rule.Why,
-                f.Rule.Fix
-            }),
+            Findings = result.Findings.Select(Describe),
+            Ignored = result.Ignored.Select(i => new { i.Reason, Finding = Describe(i.Finding) }),
             Gaps = result.Gaps,
             RuleSet.NotCovered
         },
         Options));
+
+    private static object Describe(Finding finding) => new
+    {
+        RuleId = finding.Rule.Id,
+        finding.Rule.Title,
+        finding.Severity,
+        File = finding.File.RelativePath,
+        finding.Line,
+        finding.Subject,
+        finding.Message,
+        finding.Rule.Why,
+        finding.Rule.Fix
+    };
 }

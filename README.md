@@ -18,7 +18,7 @@ dotnet run --project src/SecCheck -- <folder> --json report.json --fail-on mediu
 |---|---|
 | 0 | Nothing at or above the threshold |
 | 1 | Findings at or above the threshold |
-| 2 | Wrong arguments, or an incomplete scan: a rule failed or a file could not be read |
+| 2 | Wrong arguments, or an incomplete scan: a rule failed, a file could not be read, or `seccheck.json` is wrong |
 
 To install it as the `seccheck` command:
 
@@ -42,6 +42,29 @@ dotnet tool install --global SecCheck --add-source artifacts
 
 Reports never contain the value of a secret, and `.env` files are never opened.
 
+## Ignore a finding
+
+Some findings are on purpose. Put a `seccheck.json` in the folder that you scan, and commit it, so that a reason is reviewed like code:
+
+```json
+{
+  "ignore": [
+    {
+      "rule": "AUTH001",
+      "file": "App/Controllers/AuthController.cs",
+      "subject": "AuthController.Login",
+      "reason": "Public on purpose: this is the login endpoint"
+    }
+  ]
+}
+```
+
+- All four fields are required. The report shows the first three: the rule, the path before the line number, and the subject after it.
+- Ignored findings do not count for the exit code, but every report still lists them with their reason.
+- If anything in the file is wrong, nothing is ignored and the exit code is 2.
+- An entry that matches nothing is listed under "Not checked", so that you can remove it.
+- One entry covers every finding with the same rule, file and subject, also when its severity later changes. An ignored secret stays ignored if git starts to track its file.
+
 ## Limits
 
 Every report ends with what was **not** checked. "No findings" does not prove that an app is secure. The biggest gap is logic, such as user B reading user A's record: that needs a person or an integration test.
@@ -50,6 +73,6 @@ Not checked yet: git history, vulnerable packages, passwords in YAML and Docker 
 
 ## Add a rule
 
-1. Write a class that implements `IRule` in `src/SecCheck/Rules/`. Never put a secret's value in the message.
+1. Write a class that implements `IRule` in `src/SecCheck/Rules/`. Never put a secret's value in the subject or the message, and keep the subject stable, because ignore files contain it.
 2. Add it to `RuleSet.All`.
 3. Test a vulnerable case, a safe case and a case that only looks vulnerable. `TestFolder` creates the project to scan.
