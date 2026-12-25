@@ -36,6 +36,7 @@ public sealed class SubjectTests : IDisposable
                     }
                 }
                 """)
+            .With("web/a.ts", "localStorage.setItem('accessToken', t); el.innerHTML = article.body;")
             .WithGit();
 
         var subjects = _folder.Scan([.. RuleSet.All]).Findings
@@ -48,8 +49,10 @@ public sealed class SubjectTests : IDisposable
                 "AUTH002 ValidateAudience",
                 "AUTH003 AllowAnyOrigin",
                 "AUTH004 AppController.Env",
+                "AUTH005 localStorage accessToken",
                 "INJ001 Setup.Add DELETE users",
                 "INJ002 Setup.Add cmd",
+                "INJ003 innerHTML article.body",
                 "SEC001 Jwt:Key",
                 "SEC002 GitHub token",
                 "SEC003 CreateAsync password",

@@ -25,6 +25,7 @@ public sealed class ScanContext
 
         Projects = [.. Files.Where(f => f.HasExtension(".csproj")).Select(ReadProject).OfType<DotNetProject>()];
         CSharpFiles = [.. Files.Where(f => f.HasExtension(".cs")).Select(ParseCSharp).OfType<CSharpFile>()];
+        TypeScriptFiles = [.. Files.Where(TypeScriptFile.IsTypeScript).Select(ParseTypeScript).OfType<TypeScriptFile>()];
     }
 
     public string Root { get; }
@@ -37,6 +38,8 @@ public sealed class ScanContext
     public IReadOnlyList<DotNetProject> Projects { get; }
 
     public IReadOnlyList<CSharpFile> CSharpFiles { get; }
+
+    public IReadOnlyList<TypeScriptFile> TypeScriptFiles { get; }
 
     public GitInfo Git { get; } = new();
 
@@ -91,6 +94,22 @@ public sealed class ScanContext
 
     private CSharpFile? ParseCSharp(SourceFile file) =>
         ReadText(file) is { } text ? CSharpFile.Parse(file, ProjectOf(file), text) : null;
+
+    private TypeScriptFile? ParseTypeScript(SourceFile file)
+    {
+        if (ReadText(file) is not { } text)
+            return null;
+
+        try
+        {
+            return new TypeScriptFile(file, TypeScriptReader.Read(text));
+        }
+        catch (FormatException e)
+        {
+            AddFailure($"Could not read {file.RelativePath} as TypeScript. {e.Message}");
+            return null;
+        }
+    }
 
     private DotNetProject? ProjectOf(SourceFile file) =>
         Projects.Where(p => p.Contains(file)).MaxBy(p => p.Folder.Length); // The innermost, if projects are nested.

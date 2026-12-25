@@ -1,5 +1,6 @@
 using SecCheck.Online;
 using SecCheck.Rules.Auth;
+using SecCheck.Rules.Browser;
 using SecCheck.Rules.Dependencies;
 using SecCheck.Rules.Injection;
 using SecCheck.Rules.Secrets;
@@ -22,8 +23,10 @@ public static class RuleSet
         new JwtValidationRule(),
         new OpenCorsRule(),
         new DiagnosticEndpointRule(),
+        new TokenStorageRule(),
         new SqlInjectionRule(),
         new CommandInjectionRule(),
+        new UnsafeHtmlRule(),
         new VulnerablePackageRule(online, FrameworkPackages.OfThisComputer()),
         new UnsupportedFrameworkRule(online, TimeProvider.System),
         new VulnerableNpmPackageRule(online),
@@ -37,7 +40,8 @@ public static class RuleSet
         "Passwords in YAML, Docker and other config files, unless they have a known token format",
         "SQL and commands that are built with StringBuilder or across several methods",
         "Unsafe file paths, redirects and deserialization",
-        "Angular code",
+        "Angular: secrets in TypeScript, and interceptors that send the login token to other sites",
+        "JavaScript files, and scripts inside HTML files",
         "Logic flaws, such as user B reading user A's record"
     ];
 }
