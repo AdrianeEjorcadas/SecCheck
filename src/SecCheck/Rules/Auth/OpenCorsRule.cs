@@ -32,7 +32,8 @@ public sealed class OpenCorsRule : IRule
                 // A chain is one node that starts at its first line, so take the line of the method name.
                 var name = call.Expression is MemberAccessExpressionSyntax member ? member.Name : call.Expression;
                 yield return new Finding(
-                    Info, severity, file.File, CSharpFile.LineOf(name), $"{call.MethodName()} {effect}");
+                    Info, severity, file.File, CSharpFile.LineOf(name), call.MethodName()!,
+                    $"{call.MethodName()} {effect}");
             }
         }
     }

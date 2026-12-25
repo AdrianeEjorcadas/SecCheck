@@ -19,11 +19,11 @@ public sealed class EnvFileRule : IRule
             {
                 case GitStatus.Tracked:
                     yield return new Finding(
-                        Info, Severity.Critical, file, null, "Git tracks this file. Its contents were not read");
+                        Info, Severity.Critical, file, null, file.Name, "Git tracks this file. Its contents were not read");
                     break;
                 case GitStatus.Untracked:
                     yield return new Finding(
-                        Info, Severity.Medium, file, null, "Git does not ignore this file. Its contents were not read");
+                        Info, Severity.Medium, file, null, file.Name, "Git does not ignore this file. Its contents were not read");
                     break;
                 case GitStatus.Unknown:
                     context.AddFailure($"Git could not say whether {file.RelativePath} is tracked");

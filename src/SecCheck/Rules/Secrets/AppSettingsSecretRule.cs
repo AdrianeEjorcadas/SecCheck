@@ -26,7 +26,7 @@ public sealed class AppSettingsSecretRule : IRule
                     continue; // SEC002 reports the known token formats.
 
                 var (severity, exposure) = Exposure.Of(file, context);
-                yield return new Finding(Info, severity, file, line, $"\"{path}\" {description}, and {exposure}");
+                yield return new Finding(Info, severity, file, line, path, $"\"{path}\" {description}, and {exposure}");
             }
         }
     }

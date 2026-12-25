@@ -22,7 +22,7 @@ public sealed partial class DiagnosticEndpointRule : IRule
         where endpoint.Access is Access.Public or Access.Undecided or Access.AuthorizeIgnored
         where IsDiagnostic(endpoint)
         select new Finding(
-            Info, Severity.High, endpoint.File.File, endpoint.Line,
+            Info, Severity.High, endpoint.File.File, endpoint.Line, endpoint.FullName,
             $"{endpoint.Description} looks like a diagnostic endpoint, and everyone can call it");
 
     private static bool IsDiagnostic(Endpoint endpoint)

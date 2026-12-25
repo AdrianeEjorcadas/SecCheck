@@ -35,7 +35,7 @@ public sealed class JwtValidationRule : IRule
 
                 if (assignment.IsDevelopmentOnly())
                     (severity, problem) = (Severity.Low, $"{problem} (only in development)");
-                yield return new Finding(Info, severity, file.File, CSharpFile.LineOf(assignment), problem);
+                yield return new Finding(Info, severity, file.File, CSharpFile.LineOf(assignment), name, problem);
             }
         }
     }

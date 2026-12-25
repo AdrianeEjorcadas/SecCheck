@@ -52,7 +52,7 @@ public sealed class ScannerTests : IDisposable
         public RuleInfo Info { get; } = new("FAKE", "Fake", "Why", "Fix");
 
         public IEnumerable<Finding> Check(ScanContext context) =>
-            [new Finding(Info, severity, context.Files[0], 1, "Found")];
+            [new Finding(Info, severity, context.Files[0], 1, "subject", "Found")];
     }
 
     private sealed class CrashingRule : IRule

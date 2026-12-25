@@ -26,27 +26,28 @@ public sealed class HardcodedSecretRule : IRule
             {
                 if (!literal.IsKind(SyntaxKind.StringLiteralExpression)
                     || TokenFormats.IsMatch(literal.Token.ValueText) // SEC002 reports these.
-                    || Describe(literal) is not { } description)
+                    || Describe(literal) is not var (subject, description))
                     continue;
 
                 var (severity, exposure) = file.IsTestCode
                     ? (Severity.Low, "this is test code, so check that it is not used anywhere else")
                     : Exposure.Of(file.File, context);
                 yield return new Finding(
-                    Info, severity, file.File, CSharpFile.LineOf(literal), $"{description}, and {exposure}");
+                    Info, severity, file.File, CSharpFile.LineOf(literal), subject,
+                    $"{description}, and {exposure}");
             }
         }
     }
 
-    private static string? Describe(LiteralExpressionSyntax literal)
+    private static (string Subject, string Description)? Describe(LiteralExpressionSyntax literal)
     {
         var value = literal.Token.ValueText;
         if (SecretValues.ContainsPassword(value))
-            return "A connection string or address contains a password";
+            return ("connection string", "A connection string or address contains a password");
         if (IsSigningKey(literal) && !SecretValues.IsPlaceholder(value))
-            return "A signing key is created from a fixed text";
+            return ("signing key", "A signing key is created from a fixed text");
         return SecretValues.LooksLikeSecret(value) && TargetOf(literal) is { } name
-            ? $"{name} has a fixed value"
+            ? (name, $"\"{name}\" has a fixed value")
             : null;
     }
 
@@ -99,7 +100,7 @@ public sealed class HardcodedSecretRule : IRule
         // UserManager.CreateAsync(user, "password")
         var method = (call.Expression as MemberAccessExpressionSyntax)?.Name.Identifier.ValueText;
         if (method is "CreateAsync" or "AddPasswordAsync")
-            return $"The password in {method}";
+            return $"{method} password";
 
         // UseSetting("Jwt:Key", "value") and GetValue("Jwt:Key", "fallback"). Only known methods, because the first
         // text is shown in the report, and in Login("...", "...") it could be a secret itself.
@@ -117,7 +118,7 @@ public sealed class HardcodedSecretRule : IRule
         _ => null
     };
 
-    private static string? Secret(string name) => SecretNames.IsSecret(name) ? $"\"{name}\"" : null;
+    private static string? Secret(string name) => SecretNames.IsSecret(name) ? name : null;
 
-    private static string? SecretSetting(string path) => SecretNames.IsSecretSetting(path) ? $"\"{path}\"" : null;
+    private static string? SecretSetting(string path) => SecretNames.IsSecretSetting(path) ? path : null;
 }
