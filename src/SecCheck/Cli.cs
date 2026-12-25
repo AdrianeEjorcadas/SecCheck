@@ -1,4 +1,5 @@
 using System.CommandLine;
+using SecCheck.Online;
 using SecCheck.Reporting;
 using SecCheck.Rules;
 using SecCheck.Scanning;
@@ -9,7 +10,9 @@ public static class Cli
 {
     private const int Failed = 2;
 
-    public static int Run(string[] args, TextWriter output, TextWriter error, bool useColour)
+    /// <param name="connect">Only called with --online. Tests replace it.</param>
+    public static int Run(
+        string[] args, TextWriter output, TextWriter error, bool useColour, Func<IOnlineData>? connect = null)
     {
         var path = new Argument<DirectoryInfo>("path") { Description = "The project folder to check" };
         var failOn = new Option<string>("--fail-on")
@@ -18,6 +21,10 @@ public static class Cli
             DefaultValueFactory = _ => "high"
         };
         failOn.AcceptOnlyFromAmong("critical", "high", "medium", "low", "none");
+        var online = new Option<bool>("--online")
+        {
+            Description = "Also check packages and .NET versions. Downloads public lists and sends nothing about the project"
+        };
         var json = new Option<FileInfo?>("--json") { Description = "Also write the report to this JSON file" };
         var html = new Option<FileInfo?>("--html") { Description = "Also write the report to this HTML file" };
         var sarif = new Option<FileInfo?>("--sarif")
@@ -26,7 +33,7 @@ public static class Cli
         };
         var command = new RootCommand("Checks the source code of .NET projects for security problems.")
         {
-            path, failOn, json, html, sarif
+            path, failOn, online, json, html, sarif
         };
 
         command.SetAction(parsed =>
@@ -38,7 +45,8 @@ public static class Cli
                 return Failed;
             }
 
-            var result = Scanner.Scan(folder.FullName, RuleSet.All);
+            var source = parsed.GetValue(online) ? connect?.Invoke() ?? new HttpOnlineData() : null;
+            var result = Scanner.Scan(folder.FullName, RuleSet.Create(source));
             new ConsoleReporter(useColour).Write(result, output);
 
             (IReporter Reporter, FileInfo? File)[] reports =

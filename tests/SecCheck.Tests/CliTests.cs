@@ -1,5 +1,6 @@
 using System.CommandLine;
 using System.Text.Json;
+using SecCheck.Online;
 
 namespace SecCheck.Tests;
 
@@ -129,6 +130,47 @@ public sealed class CliTests : IDisposable
         Assert.Equal(2, Run(
             _folder.Root, "--json", Path.Combine(_folder.Root, "missing", "report.json"), "--html", html));
         Assert.True(File.Exists(html));
+    }
+
+    [Fact]
+    public void Nothing_connects_without_online()
+    {
+        var code = Cli.Run([_folder.Root], _output, _error, useColour: false, () => throw new InvalidOperationException());
+
+        Assert.Equal(0, code);
+        Assert.Contains("Add --online", _output.ToString());
+    }
+
+    [Fact]
+    public void Online_checks_packages_and_an_ignored_advisory_stays_visible()
+    {
+        _folder.With("App/App.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk.Web">
+              <PropertyGroup><TargetFramework>net9.0</TargetFramework></PropertyGroup>
+              <ItemGroup><PackageReference Include="Bad.Package" Version="1.0.0" /></ItemGroup>
+            </Project>
+            """);
+
+        Assert.Equal(1, RunOnline());
+        Assert.DoesNotContain("Add --online", _output.ToString());
+
+        _folder.With("seccheck.json", """
+            { "ignore": [ {
+                "rule": "PKG001", "file": "App/App.csproj", "subject": "Bad.Package GHSA-bad", "reason": "Not used"
+            } ] }
+            """);
+        Assert.Equal(0, RunOnline());
+        Assert.Contains("Reason: Not used", _output.ToString());
+
+        int RunOnline() => Cli.Run([_folder.Root, "--online"], _output, _error, useColour: false, () => new SavedData());
+    }
+
+    [Fact]
+    public void A_failed_download_gives_2()
+    {
+        Assert.Equal(2, Cli.Run([_folder.Root, "--online"], _output, _error, useColour: false, () => new NoConnection()));
+        Assert.Contains("[FAILED] PKG001 did not run", _output.ToString());
+        Assert.Contains("[FAILED] PKG002 did not run", _output.ToString());
     }
 
     private int Run(params string[] args) => Cli.Run(args, _output, _error, useColour: false);
