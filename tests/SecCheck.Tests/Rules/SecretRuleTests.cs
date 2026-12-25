@@ -125,6 +125,24 @@ public sealed class SecretRuleTests : IDisposable
     [InlineData("""bool M(string password) => password == "s3cret-value";""")]
     [InlineData("""void M() { options.UseNpgsql("Host=x;Password=s3cret"); }""")]
     [InlineData("""object K = new SymmetricSecurityKey(Encoding.UTF8.GetBytes("s3cret"));""")]
+    [InlineData("""string DbPassword => "s3cret-value";""")]
+    [InlineData("""string DbPassword { get => "s3cret-value"; }""")]
+    [InlineData("""string DbPassword { get { return "s3cret-value"; } }""")]
+    [InlineData("""string GetPassword() { if (x) { return "s3cret-value"; } return Read(); }""")]
+    [InlineData("""async Task<string> GetPasswordAsync() => "s3cret-value";""")]
+    [InlineData("""void M() { string Password() => "s3cret-value"; }""")]
+    [InlineData("""string dbPassword = $"s3cret-value";""")]
+    [InlineData("""byte[] jwtKey = "s3cret-value"u8.ToArray();""")]
+    [InlineData("""ReadOnlySpan<byte> JwtKey => "s3cret-value"u8;""")]
+    [InlineData("""byte[] jwtKey = Encoding.UTF8.GetBytes("s3cret-value");""")]
+    [InlineData("""string dbPassword = isLocal ? ("s3cret-value") : Read();""")]
+    [InlineData("""object K = new SymmetricSecurityKey("s3cret"u8.ToArray());""")]
+    [InlineData("""object K = new Old.InMemorySymmetricSecurityKey(Convert.FromBase64String("s3cret"));""")]
+    [InlineData("""object K = new SymmetricSecurityKey(Encoding.UTF8.GetBytes($"s3cret"));""")]
+    [InlineData("""object C = new NetworkCredential("admin", "s3cret-value");""")]
+    [InlineData("""object C = new Azure.Identity.ClientSecretCredential(tenant, client, "s3cret-value");""")]
+    [InlineData("""void M() { options.UseNpgsql($"Host={host};Password=s3cret"); }""")]
+    [InlineData("""void M() { options.UseNpgsql($"Host={host};Password=s3cret;Database={name}"); }""")]
     public void Hardcoded_secret_is_found(string member)
     {
         var finding = Assert.Single(ScanCode(member));
@@ -139,6 +157,8 @@ public sealed class SecretRuleTests : IDisposable
     [InlineData("""void M() { var key = Environment.GetEnvironmentVariable("JWT_KEY") ?? "s3cret-value"; }""", "JWT_KEY")]
     [InlineData("""object D = new Dictionary<string, string> { { "Jwt:Key", "s3cret-value" } };""", "Jwt:Key")]
     [InlineData("""bool M(string password) => Hash(password) == "5e884898da28";""", "password")]
+    [InlineData("""string GetDbPassword() { return "s3cret-value"; }""", "GetDbPassword")]
+    [InlineData("""string DbPassword { get { return "s3cret-value"; } }""", "DbPassword")]
     public void Name_of_a_setting_is_shown(string member, string subject) =>
         Assert.Equal(subject, Assert.Single(ScanCode(member)).Subject);
 
@@ -148,6 +168,7 @@ public sealed class SecretRuleTests : IDisposable
     [InlineData("""string[] weak = { "Leaked9Password", "Welcome123!" };""", null)]
     [InlineData("""object weak = new List<string> { "Leaked9Password", "Welcome123!" };""", null)]
     [InlineData("""bool same = "Leaked9Password" == "Welcome123!";""", null)]
+    [InlineData("""object C = new NetworkCredential("Leaked9Password", "s3cret-value");""", "NetworkCredential password")]
     public void Text_that_could_be_a_secret_is_not_shown_as_a_name(string member, string? subject)
     {
         var finding = ScanCode(member).SingleOrDefault();
@@ -169,6 +190,20 @@ public sealed class SecretRuleTests : IDisposable
     [InlineData("""void M() { options.UseNpgsql($"Host=x;Password={password}"); }""")]
     [InlineData("""object Texts = new Dictionary<string, string> { { nameof(ResetPassword), "reset-password-v2" } };""")]
     [InlineData("""// string password = "s3cret-value";""")]
+    [InlineData("""string PasswordHint => "8-characters!";""")]
+    [InlineData("""string Password => "Choose a password with 10 characters";""")]
+    [InlineData("""string ResetPassword() { return "reset-password"; }""")]
+    [InlineData("""string GetPassword() { return Read("Settings:Db1"); }""")]
+    [InlineData("""string GetPassword() { var ids = list.Select(x => { return "not-the-result-1"; }); return Read(); }""")]
+    [InlineData("""string Password { get => _password; set { Log("password-changed-1"); } }""")]
+    [InlineData("""string dbPassword = $"{prefix}-s3cret-1";""")]
+    [InlineData("""string dbPassword = isLocal == "s3cret-value" ? Read() : "";""")]
+    [InlineData("""void M() { options.UseNpgsql($"Host=x;Password={first}-{second}"); }""")]
+    [InlineData("""void M() { Connect($"postgres://{user}:{password}@{host}/db1"); }""")]
+    [InlineData("""object C = new NetworkCredential("admin-user-1", password);""")]
+    [InlineData("""object C = new NetworkCredential("admin", "<password>");""")]
+    [InlineData("""object C = new NetworkCredential("admin", config["Smtp:Password1"]);""")]
+    [InlineData("""object C = new Car("admin", "red-model-1");""")]
     public void Code_without_a_hardcoded_secret_is_not_reported(string member) => Assert.Empty(ScanCode(member));
 
     [Fact]
