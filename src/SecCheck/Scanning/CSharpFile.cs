@@ -14,5 +14,20 @@ public sealed record CSharpFile(SourceFile File, DotNetProject? Project, Compila
     public static CSharpFile Parse(SourceFile file, DotNetProject? project, string text) =>
         new(file, project, (CompilationUnitSyntax)CSharpSyntaxTree.ParseText(text, Options).GetRoot());
 
+    /// <summary>
+    /// The first line that an #if, #elif or #else leaves out, or null. No symbols are set here, not even DEBUG, and the
+    /// parser keeps such code as plain text that no rule sees.
+    /// </summary>
+    public int? FirstLineLeftOut()
+    {
+        foreach (var part in Root.DescendantTrivia(node => node.ContainsDirectives))
+        {
+            if (part.IsKind(SyntaxKind.DisabledTextTrivia) && !string.IsNullOrWhiteSpace(part.ToString()))
+                return part.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+        }
+
+        return null;
+    }
+
     public static int LineOf(SyntaxNodeOrToken node) => node.GetLocation()!.GetLineSpan().StartLinePosition.Line + 1;
 }
