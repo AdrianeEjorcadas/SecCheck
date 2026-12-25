@@ -40,16 +40,16 @@ internal sealed record NpmProject(SourceFile File, IReadOnlyList<NpmDependency> 
             while (reader.Read())
             {
                 if (reader.TokenType == JsonTokenType.PropertyName && reader.CurrentDepth == 1)
-                    section = reader.GetString()!;
+                    section = reader.TextOrSource();
                 else if (reader.TokenType == JsonTokenType.PropertyName && reader.CurrentDepth == 2)
-                    name = reader.GetString()!;
+                    name = reader.TextOrSource();
                 else if (reader.TokenType == JsonTokenType.String && reader.CurrentDepth == 2
                     && section is "dependencies" or "devDependencies" or "optionalDependencies")
                 {
                     var start = (int)reader.TokenStartIndex;
                     line += utf8.AsSpan(counted, start - counted).Count((byte)'\n');
                     counted = start;
-                    dependencies.Add(new NpmDependency(name, reader.GetString()!, line, section == "devDependencies"));
+                    dependencies.Add(new NpmDependency(name, reader.TextOrSource(), line, section == "devDependencies"));
                 }
             }
 

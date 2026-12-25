@@ -6,6 +6,8 @@ namespace SecCheck.Rules.Secrets;
 /// <param name="isEnabled">False with --no-history.</param>
 public sealed class HistorySecretRule(bool isEnabled = true) : IRule
 {
+    private const int MaxNamedFiles = 5;
+
     public RuleInfo Info { get; } = new(
         "SEC005",
         "Secret in git history",
@@ -69,29 +71,29 @@ public sealed class HistorySecretRule(bool isEnabled = true) : IRule
             .ToLookup(x => x.Version.Content);
         var contents = versions.Select(group => group.Key).ToList();
         var uses = new List<(FileVersion Version, SourceFile File, int Order, FoundSecret Secret)>();
-        var unread = 0;
+        var unread = new List<string>();
         var answered = 0;
         foreach (var (content, text) in GitHistory.ReadTexts(repository, contents))
         {
             answered++;
-            if (text is null)
-            {
-                unread++;
-                continue;
-            }
-
             foreach (var (version, file, order) in versions[content])
             {
-                var (secrets, isComplete) = Find(file, text);
+                var (secrets, isComplete) = text is null ? ([], false) : Find(file, text);
                 uses.AddRange(secrets.Select(secret => (version, file, order, secret)));
-                unread += isComplete ? 0 : 1;
+                if (!isComplete)
+                    unread.Add(file.RelativePath);
             }
         }
 
         if (answered < contents.Count)
             context.AddFailure($"Git stopped while the history of {name} was read");
-        if (unread > 0)
-            context.AddLimit($"{unread} old {(unread == 1 ? "version of a file" : "versions of files")} in the git history of {name} could not be read");
+        if (unread.Count > 0)
+        {
+            context.AddLimit(
+                $"{unread.Count} old {(unread.Count == 1 ? "version of a file" : "versions of files")} in the git history of "
+                    + $"{name} could not be read completely: {NamesOf(unread)}");
+        }
+
         if (uses.Count == 0)
             return [];
 
@@ -109,6 +111,13 @@ public sealed class HistorySecretRule(bool isEnabled = true) : IRule
                    same.All(use => IsTestCode(use.File, context)), first.Secret.Subject,
                    $"{first.Secret.Description} in an old version of this file")
         ];
+    }
+
+    private static string NamesOf(IEnumerable<string> paths)
+    {
+        var names = paths.Distinct().Order(StringComparer.Ordinal).ToList();
+        return string.Join(", ", names.Take(MaxNamedFiles))
+            + (names.Count > MaxNamedFiles ? $" and {names.Count - MaxNamedFiles} more" : "");
     }
 
     private static HashSet<string> CurrentValues(ScanContext context)
@@ -139,9 +148,10 @@ public sealed class HistorySecretRule(bool isEnabled = true) : IRule
     private static (IReadOnlyList<FoundSecret> Secrets, bool IsComplete) Find(
         SourceFile file, string text, CSharpFile? code = null, TypeScriptFile? script = null)
     {
+        var secrets = new List<FoundSecret>();
         try
         {
-            var secrets = KnownTokenRule.Find(text).ToList();
+            secrets.AddRange(KnownTokenRule.Find(text));
             if (AppSettingsSecretRule.IsAppSettings(file))
             {
                 var (settings, brokenLine) = AppSettingsSecretRule.Find(text);
@@ -157,7 +167,7 @@ public sealed class HistorySecretRule(bool isEnabled = true) : IRule
         }
         catch (Exception e) when (e is FormatException or RegexMatchTimeoutException)
         {
-            return ([], false);
+            return (secrets, false); // What was found before the error still counts.
         }
     }
 

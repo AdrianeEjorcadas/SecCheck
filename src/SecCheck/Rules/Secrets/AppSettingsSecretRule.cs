@@ -88,13 +88,13 @@ public sealed class AppSettingsSecretRule : IRule
                         name = parents.Pop();
                         break;
                     case JsonTokenType.PropertyName:
-                        name = Join(parents.Peek(), reader.GetString()!);
+                        name = Join(parents.Peek(), reader.TextOrSource());
                         break;
                     case JsonTokenType.String:
                         var start = (int)reader.TokenStartIndex;
                         line += utf8.AsSpan(counted, start - counted).Count((byte)'\n');
                         counted = start;
-                        found.Add((name, reader.GetString()!, line));
+                        found.Add((name, reader.TextOrSource(), line));
                         break;
                 }
             }

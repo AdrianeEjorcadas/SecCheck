@@ -8,6 +8,8 @@ public sealed class HistorySecretRuleTests : IDisposable
 {
     private const string Settings = "App/appsettings.json";
 
+    private static readonly string Token = "ghp_" + new string('1', 36);
+
     private readonly TestFolder _folder = new TestFolder().With("App/App.csproj", TestFolder.WebProject).WithGit();
 
     public void Dispose() => _folder.Dispose();
@@ -214,6 +216,53 @@ public sealed class HistorySecretRuleTests : IDisposable
         Assert.StartsWith("GitHub token", Assert.Single(result.Findings).Subject); // It comes after the large file.
         Assert.StartsWith("2 old versions of files", Assert.Single(result.Gaps).Message);
         Assert.True(result.IsComplete);
+    }
+
+    [Fact]
+    public void Token_in_an_old_version_that_cannot_be_parsed_is_kept()
+    {
+        _folder.With("web/a.ts", $"const a = '{Token}';\nconst b = 'no end").Commit();
+        _folder.With("web/a.ts", "").Commit();
+
+        var result = Scan();
+
+        Assert.StartsWith("GitHub token in ", Assert.Single(result.Findings).Subject);
+        Assert.Equal(
+            $"1 old version of a file in the git history of {Path.GetFileName(_folder.Root)} could not be read completely: web/a.ts",
+            Assert.Single(result.Gaps).Message);
+    }
+
+    [Fact]
+    public void Token_in_a_current_file_that_cannot_be_parsed_is_not_deleted()
+    {
+        _folder.With("web/a.ts", $"const a = '{Token}';").Commit();
+        _folder.With("web/a.ts", $"const a = '{Token}';\nconst b = 'no end");
+
+        Assert.Empty(Scan().Findings);
+    }
+
+    [Fact]
+    public void Strange_text_in_settings_does_not_stop_the_history_check()
+    {
+        _folder.With(Settings, """{ "Password": "s3cret-1", "Text": "\ud800" }""").Commit();
+        _folder.With(Settings, """{ "Text": "\ud800" }""").Commit();
+
+        var result = Scan();
+
+        Assert.StartsWith("Password in ", Assert.Single(result.Findings).Subject);
+        Assert.Empty(result.Gaps);
+    }
+
+    [Fact]
+    public void Only_some_of_many_unread_files_are_named()
+    {
+        foreach (var name in "gfedcba")
+            _folder.With($"{name}.ts", $"// {name}\nconst b = 'no end");
+        _folder.Commit();
+        foreach (var name in "gfedcba")
+            _folder.With($"{name}.ts", "");
+
+        Assert.EndsWith("completely: a.ts, b.ts, c.ts, d.ts, e.ts and 2 more", Assert.Single(Scan().Gaps).Message);
     }
 
     [Fact]
