@@ -6,7 +6,7 @@ using SecCheck.Scanning;
 
 namespace SecCheck.Rules.Auth;
 
-/// <summary>Finds every controller endpoint and works out who can call it, the way ASP.NET Core does.</summary>
+/// <summary>Finds every endpoint and works out who can call it, the way ASP.NET Core does.</summary>
 internal sealed partial class EndpointFinder
 {
     private static readonly string[] FrameworkBases = ["ControllerBase", "Controller"];
@@ -29,7 +29,8 @@ internal sealed partial class EndpointFinder
     public static IEnumerable<Endpoint> Find(ScanContext context)
     {
         var finder = new EndpointFinder(context);
-        return finder._classes.All.SelectMany(finder.EndpointsOf);
+        return finder._classes.All.SelectMany(finder.EndpointsOf)
+            .Concat(MinimalEndpointFinder.Find(context, finder._projects));
     }
 
     private IEnumerable<Endpoint> EndpointsOf(ClassInfo controller)
@@ -164,7 +165,7 @@ internal sealed partial class EndpointFinder
             {
                 var projects = _projects.WithReferences(host);
                 return GlobalPolicy.Find(
-                    _context.CSharpFiles.Where(f => !f.IsTestCode && projects.Contains(f.Project)));
+                    _context.CSharpFiles.Where(f => !f.IsTestCode && projects.Contains(f.Project)), forControllers: true);
             });
         }
 

@@ -40,10 +40,10 @@ In SARIF, Critical and High both become `error`, Medium becomes `warning` and Lo
 | SEC002 | Known token formats and private keys in text files | Same as SEC001 |
 | SEC003 | Secret written in C# code | Same as SEC001, but Low in test projects |
 | SEC004 | `.env` file that git tracks or does not ignore | Critical or Medium |
-| AUTH001 | Controller endpoint without `[Authorize]`, `[AllowAnonymous]` or a global policy | High, or Low for usual public endpoints such as login |
+| AUTH001 | Endpoint without a decision about login: no `[Authorize]`, `[AllowAnonymous]` or global policy. Covers controllers and minimal APIs (`MapGet` and similar) | High, or Low for usual public endpoints such as login, and for endpoints that only exist in development |
 | AUTH002 | JWT validation switched off | High; Medium for `RequireHttpsMetadata`; Low when only for development or for reading an expired token |
 | AUTH003 | CORS open to every website | High with credentials, otherwise Medium; Low when only for development |
-| AUTH004 | Public diagnostic endpoint, such as `env-check` | High |
+| AUTH004 | Public diagnostic endpoint, such as `env-check`, or `MapOpenApi()` outside development | High; Low for `MapOpenApi()` and when only for development |
 | INJ001 | SQL whose text contains a value, instead of a parameter | High, but Low in test projects |
 | INJ002 | Command whose text contains a value | High for a shell such as `cmd` or `bash`, Medium for the argument text of another program; Low in test projects |
 | PKG001 | NuGet package with a known vulnerability, also when another package brings it in. Needs `--online` | From the advisory, but Low in test projects |
@@ -52,6 +52,12 @@ In SARIF, Critical and High both become `error`, Medium becomes `warning` and Lo
 | PKG004 | Angular version without security updates. Needs `--online` | Medium |
 
 Reports never contain the value of a secret, and `.env` files are never opened.
+
+## How minimal endpoints are judged
+
+- A login counts on the endpoint, on its handler, on a group around it, or where the method that adds the endpoint is called. If that method is called twice, the least protected call counts.
+- `MapControllers().RequireAuthorization()` and a global `AuthorizeFilter` only protect controllers. A fallback policy protects both.
+- `MapHub`, `MapIdentityApi` and similar add endpoints from a package. When nothing in your code protects them, they are listed under "Not checked".
 
 ## How the injection rules decide
 
@@ -105,7 +111,7 @@ Some findings are on purpose. Put a `seccheck.json` in the folder that you scan,
 
 Every report ends with what was **not** checked. "No findings" does not prove that an app is secure. The biggest gap is logic, such as user B reading user A's record: that needs a person or an integration test.
 
-Not checked yet: git history, the older `packages.config` format, passwords in YAML and Docker files, minimal API endpoints, unsafe file paths, redirects and deserialization, and Angular code.
+Not checked yet: git history, the older `packages.config` format, passwords in YAML and Docker files, unsafe file paths, redirects and deserialization, and Angular code.
 
 ## Add a rule
 

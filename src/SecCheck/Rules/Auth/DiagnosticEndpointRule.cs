@@ -20,10 +20,21 @@ public sealed partial class DiagnosticEndpointRule : IRule
     public IEnumerable<Finding> Check(ScanContext context) =>
         from endpoint in EndpointFinder.Find(context)
         where endpoint.Access is Access.Public or Access.Undecided or Access.AuthorizeIgnored
-        where IsDiagnostic(endpoint)
+        where Judge(endpoint) is not null
+        let result = Judge(endpoint)!.Value
         select new Finding(
-            Info, Severity.High, endpoint.File.File, endpoint.Line, endpoint.FullName,
-            $"{endpoint.Description} looks like a diagnostic endpoint, and everyone can call it");
+            Info, result.Severity, endpoint.File.File, endpoint.Line, endpoint.FullName,
+            $"{endpoint.Description} {result.Problem}");
+
+    private static (Severity Severity, string Problem)? Judge(Endpoint endpoint) => endpoint switch
+    {
+        { IsDescription: true, IsDevelopmentOnly: true } => null, // This is how the project template does it.
+        { IsDescription: true } => (Severity.Low, "shows a list of all endpoints to everyone, also in production"),
+        _ when !IsDiagnostic(endpoint) => null,
+        { IsDevelopmentOnly: true } =>
+            (Severity.Low, "looks like a diagnostic endpoint, and everyone can call it, but only in development"),
+        _ => (Severity.High, "looks like a diagnostic endpoint, and everyone can call it")
+    };
 
     private static bool IsDiagnostic(Endpoint endpoint)
     {

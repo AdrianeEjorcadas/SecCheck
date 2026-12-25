@@ -35,7 +35,6 @@ public static class RuleSet
     [
         "Git history: a secret that was committed and later deleted",
         "Passwords in YAML, Docker and other config files, unless they have a known token format",
-        "Minimal API endpoints (MapGet, MapPost and similar)",
         "SQL and commands that are built with StringBuilder or across several methods",
         "Unsafe file paths, redirects and deserialization",
         "Angular code",
