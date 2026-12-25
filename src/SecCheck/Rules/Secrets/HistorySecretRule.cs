@@ -82,7 +82,7 @@ public sealed class HistorySecretRule(bool isEnabled = true) : IRule
 
             foreach (var (version, file, order) in versions[content])
             {
-                var (secrets, isComplete) = Find(file, text, context);
+                var (secrets, isComplete) = Find(file, text);
                 uses.AddRange(secrets.Select(secret => (version, file, order, secret)));
                 unread += isComplete ? 0 : 1;
             }
@@ -96,10 +96,7 @@ public sealed class HistorySecretRule(bool isEnabled = true) : IRule
             return [];
 
         // SEC001, SEC002 and SEC003 report what is still there.
-        var current = context.Files.Where(KnownTokenRule.IsText)
-            .SelectMany(file => context.ReadText(file) is { } text ? Find(file, text, context).Secrets : [])
-            .Select(secret => secret.Value)
-            .ToHashSet();
+        var current = CurrentValues(context);
         return
         [
             .. from use in uses
@@ -114,6 +111,18 @@ public sealed class HistorySecretRule(bool isEnabled = true) : IRule
         ];
     }
 
+    private static HashSet<string> CurrentValues(ScanContext context)
+    {
+        var code = context.CSharpFiles.ToDictionary(parsed => parsed.File);
+        var scripts = context.TypeScriptFiles.ToDictionary(parsed => parsed.File);
+        return context.Files.Where(KnownTokenRule.IsText)
+            .SelectMany(file => context.ReadText(file) is { } text
+                ? Find(file, text, code.GetValueOrDefault(file), scripts.GetValueOrDefault(file)).Secrets
+                : [])
+            .Select(secret => secret.Value)
+            .ToHashSet();
+    }
+
     private Finding CreateFinding(
         SourceFile file, FileVersion version, bool isPushed, bool isTestCode, string subject, string description)
     {
@@ -124,7 +133,11 @@ public sealed class HistorySecretRule(bool isEnabled = true) : IRule
             $"{description}. Commit {commit} added it on {version.Date}, and it was {(isPushed ? "pushed" : "not pushed yet")}");
     }
 
-    private static (IReadOnlyList<FoundSecret> Secrets, bool IsComplete) Find(SourceFile file, string text, ScanContext context)
+    /// <summary>Old and current files both go through here, so that they are always compared by the same checks.</summary>
+    /// <param name="code">The file as C#, if the scan has it already. An old version is parsed here.</param>
+    /// <param name="script">The same for TypeScript.</param>
+    private static (IReadOnlyList<FoundSecret> Secrets, bool IsComplete) Find(
+        SourceFile file, string text, CSharpFile? code = null, TypeScriptFile? script = null)
     {
         try
         {
@@ -136,9 +149,10 @@ public sealed class HistorySecretRule(bool isEnabled = true) : IRule
             }
 
             if (file.HasExtension(".cs"))
-                secrets.AddRange(HardcodedSecretRule.Find(CSharpFile.Parse(file, null, text).Root));
-            else if (TypeScriptFile.IsTypeScript(file) && new TypeScriptFile(file, TypeScriptReader.Read(text)) is { IsTestCode: false } script)
-                secrets.AddRange(TypeScriptSecrets.Find(script));
+                secrets.AddRange(HardcodedSecretRule.Find((code ?? CSharpFile.Parse(file, null, text)).Root));
+            else if (TypeScriptFile.IsTypeScript(file)
+                && (script ?? new TypeScriptFile(file, TypeScriptReader.Read(text))) is { IsTestCode: false } own)
+                secrets.AddRange(TypeScriptSecrets.Find(own));
             return (secrets, true);
         }
         catch (Exception e) when (e is FormatException or RegexMatchTimeoutException)
