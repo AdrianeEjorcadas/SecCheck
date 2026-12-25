@@ -18,6 +18,9 @@ internal static class NpmCommand
         "--include=dev", "--include=optional", "--include=peer", "--logs-max=0"
     ];
 
+    private static readonly string[] KnownErrors =
+        ["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH"];
+
     public static string Audit(string packageLock)
     {
         var npm = InstalledProgram.Find("npm", windowsExtension: ".cmd")
@@ -33,7 +36,8 @@ internal static class NpmCommand
             var output = Run(npm, folder.FullName);
             return IsReport(output)
                 ? output
-                : throw new OnlineDataException("npm did not give a report. \"npm ping\" shows whether it can connect");
+                : throw new OnlineDataException(
+                    $"npm did not give a report{ReasonIn(output)}. \"npm ping\" shows whether it can connect");
         }
         finally
         {
@@ -52,6 +56,34 @@ internal static class NpmCommand
         catch (JsonException)
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Such as " (ECONNREFUSED)", or nothing when the reason is not known here. Never the text of npm itself: it can name a
+    /// proxy inside a company, and people share reports.
+    /// </summary>
+    private static string ReasonIn(string output)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(output);
+            if (json.RootElement.ValueKind != JsonValueKind.Object)
+                return "";
+            if (json.RootElement.TryGetProperty("statusCode", out var status) && status.ValueKind == JsonValueKind.Number)
+                return $" (HTTP {status})";
+            if (!json.RootElement.TryGetProperty("message", out var message))
+                return "";
+
+            var text = message.GetRawText();
+            var reason = text.Contains("certificate", StringComparison.Ordinal)
+                ? "certificate not trusted" // By npm. Some companies read all traffic with a certificate of their own.
+                : KnownErrors.FirstOrDefault(error => text.Contains(error, StringComparison.Ordinal));
+            return reason is null ? "" : $" ({reason})";
+        }
+        catch (JsonException)
+        {
+            return "";
         }
     }
 

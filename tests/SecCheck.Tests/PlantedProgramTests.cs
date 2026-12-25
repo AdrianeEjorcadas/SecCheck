@@ -35,6 +35,28 @@ public sealed class PlantedProgramTests : IDisposable
         Assert.Contains("npm could not be started", AuditWith(programs.Root));
     }
 
+    [Theory]
+    [InlineData("""{ "message": "request failed, reason: getaddrinfo ENOTFOUND proxy.corp.invalid" }""", "report (ENOTFOUND). ")]
+    [InlineData("""{ "message": "503 Busy - POST http://proxy.corp.invalid", "statusCode": 503 }""", "report (HTTP 503). ")]
+    [InlineData("""{ "message": "https://proxy.corp.invalid failed: self-signed certificate" }""", "report (certificate not trusted). ")]
+    [InlineData("""{ "message": "proxy.corp.invalid said something new" }""", "report. ")]
+    [InlineData("""{ "message": 1, "statusCode": "x" }""", "report. ")]
+    [InlineData("[]", "report. ")]
+    [InlineData("proxy.corp.invalid", "report. ")]
+    public void Failed_npm_audit_gives_a_known_reason_but_not_the_text_of_npm(string answer, string expected)
+    {
+        using var programs = new TestFolder().With("answer.json", answer);
+        var file = Path.Combine(programs.Root, "answer.json");
+        programs.With(NpmFile, OperatingSystem.IsWindows() ? $"@type \"{file}\"" : $"#!/bin/sh\ncat '{file}'\n");
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(Path.Combine(programs.Root, NpmFile), UnixFileMode.UserRead | UnixFileMode.UserExecute);
+
+        var output = AuditWith(programs.Root);
+
+        Assert.Contains("npm did not give a " + expected, output);
+        Assert.DoesNotContain("corp", output);
+    }
+
     private static string NpmFile => OperatingSystem.IsWindows() ? "npm.cmd" : "npm";
 
     /// <summary>Uses the npm in the given folder. Nothing else in the project makes the scan go online.</summary>
