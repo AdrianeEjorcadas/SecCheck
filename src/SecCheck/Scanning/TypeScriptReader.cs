@@ -68,7 +68,7 @@ public sealed class TypeScriptReader
                 Add(TokenKind.Number, LengthWhile(0, c => IsNamePart(c) || c == '.'));
             else if (IsNamePart(Current) || (Current == '#' && IsNamePart(Peek(1))))
                 Add(TokenKind.Name, 1 + LengthWhile(1, IsNamePart));
-            else if (Current == '/' && !EndsValue(_tokens.Count - 1) && RegexLength() is var length and > 0)
+            else if (Current == '/' && !EndsValue(_tokens, _tokens.Count - 1) && RegexLength() is var length and > 0)
                 Add(TokenKind.Regex, length);
             else
                 ReadSymbol();
@@ -162,17 +162,17 @@ public sealed class TypeScriptReader
         return 0;
     }
 
-    /// <summary>True when a value ends at this token, so that a / after it is a division.</summary>
-    private bool EndsValue(int index)
+    /// <summary>True when a value ends at this token, so that a / after it is a division, and a [ after it reads a key.</summary>
+    public static bool EndsValue(IReadOnlyList<TypeScriptToken> tokens, int index)
     {
         if (index < 0)
             return false;
 
-        var token = _tokens[index];
+        var token = tokens[index];
         return token.Kind switch
         {
-            TokenKind.Name => !WordsBeforeValue.Contains(token.Value) || (index > 0 && _tokens[index - 1].Value is "." or "?."),
-            TokenKind.Symbol => token.Value is ")" or "]" or "++" or "--" || (token.Value == "!" && EndsValue(index - 1)),
+            TokenKind.Name => !WordsBeforeValue.Contains(token.Value) || (index > 0 && tokens[index - 1].Value is "." or "?."),
+            TokenKind.Symbol => token.Value is ")" or "]" or "++" or "--" || (token.Value == "!" && EndsValue(tokens, index - 1)),
             TokenKind.TemplateStart or TokenKind.TemplateMiddle => false,
             _ => true
         };

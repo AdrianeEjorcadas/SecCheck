@@ -17,7 +17,11 @@ public sealed class TypeScriptSecretTests : IDisposable
     [InlineData("const config = { 'api-key': `VALUE` };", "api-key")]
     [InlineData("class A { private readonly apiKey: string = 'VALUE'; }", "apiKey")]
     [InlineData("class A { apiKey?: string = 'VALUE'; }", "apiKey")]
+    [InlineData("class A { 'api-key' = 'VALUE'; }", "api-key")]
+    [InlineData("const config = { ['api-key']: 'VALUE' };", "api-key")]
     [InlineData("config['password'] = 'VALUE';", "password")]
+    [InlineData("const a = config?.['password'] ?? 'VALUE';", "password")]
+    [InlineData("const a = this.config!['password'] || 'VALUE';", "password")]
     [InlineData("const secret = config.secret ?? 'VALUE';", "secret")]
     [InlineData("if (form.password === 'VALUE') { }", "password")]
     [InlineData("headers.set('X-Api-Key', 'VALUE');", "X-Api-Key")]
@@ -44,6 +48,19 @@ public sealed class TypeScriptSecretTests : IDisposable
     [InlineData("this.form.get('password').hasError('min8chars');")]
     [InlineData("// const password = 's3cret-value';")]
     public void Name_or_label_is_no_secret(string code) => Assert.Empty(Scan(code));
+
+    [Theory]
+    [InlineData("const a = env.a || 'Leaked5Password' || 'Welcome123!';")]
+    [InlineData("const a = 'Leaked5Password' === 'Welcome123!';")]
+    [InlineData("const a: 'Leaked5Password' = 'Leaked5Password';")]
+    [InlineData("const a: 'b' | 'Leaked5Password' = 'Leaked5Password';")]
+    [InlineData("const a = b ? c + 'Leaked5Password' : 'Welcome123!';")]
+    [InlineData("const a = b ? [c, 'Leaked5Password'] : 'Welcome123!';")]
+    [InlineData("const a = b ? ['Leaked5Password'] : 'Welcome123!';")]
+    [InlineData("function f() { return ['Leaked5Password'] || 'Welcome123!'; }")]
+    [InlineData("const a = !['Leaked5Password'] || 'Welcome123!';")]
+    [InlineData("['Leaked5Password'] || 'Welcome123!';")]
+    public void Text_that_could_be_a_secret_is_not_used_as_a_name(string code) => Assert.Empty(Scan(code));
 
     [Fact]
     public void Test_code_is_skipped()
