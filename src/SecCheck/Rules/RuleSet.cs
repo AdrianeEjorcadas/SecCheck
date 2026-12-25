@@ -1,6 +1,7 @@
 using SecCheck.Online;
 using SecCheck.Rules.Auth;
 using SecCheck.Rules.Dependencies;
+using SecCheck.Rules.Injection;
 using SecCheck.Rules.Secrets;
 
 namespace SecCheck.Rules;
@@ -21,6 +22,7 @@ public static class RuleSet
         new JwtValidationRule(),
         new OpenCorsRule(),
         new DiagnosticEndpointRule(),
+        new SqlInjectionRule(),
         new VulnerablePackageRule(online, FrameworkPackages.OfThisComputer()),
         new UnsupportedFrameworkRule(online, TimeProvider.System),
         new VulnerableNpmPackageRule(online),
@@ -33,7 +35,9 @@ public static class RuleSet
         "Git history: a secret that was committed and later deleted",
         "Passwords in YAML, Docker and other config files, unless they have a known token format",
         "Minimal API endpoints (MapGet, MapPost and similar)",
-        "SQL injection and command injection",
+        "SQL that is built with StringBuilder or across several methods",
+        "Command injection",
+        "Unsafe file paths, redirects and deserialization",
         "Angular code",
         "Logic flaws, such as user B reading user A's record"
     ];

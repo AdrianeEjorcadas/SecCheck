@@ -47,6 +47,21 @@ internal static class SyntaxHelpers
         }
     }
 
+    /// <summary>Where a node is: <c>UserRepository.Find</c>, or <c>Program</c> for a file without a class.</summary>
+    public static string PlaceName(this SyntaxNode node)
+    {
+        var member = node.Ancestors().OfType<MemberDeclarationSyntax>().FirstOrDefault() switch
+        {
+            MethodDeclarationSyntax method => method.Identifier.ValueText,
+            PropertyDeclarationSyntax property => property.Identifier.ValueText,
+            ConstructorDeclarationSyntax => "constructor",
+            FieldDeclarationSyntax field => field.Declaration.Variables[0].Identifier.ValueText,
+            _ => null
+        };
+        var type = node.Ancestors().OfType<BaseTypeDeclarationSyntax>().FirstOrDefault()?.Identifier.ValueText ?? "Program";
+        return member is null ? type : $"{type}.{member}";
+    }
+
     /// <summary>True inside <c>if (app.Environment.IsDevelopment()) { ... }</c>, but not inside its else.</summary>
     public static bool IsDevelopmentOnly(this SyntaxNode node) =>
         node.Ancestors().OfType<IfStatementSyntax>().Any(branch =>
