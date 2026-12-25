@@ -12,7 +12,8 @@ dotnet run --project src/SecCheck -- <folder> --json report.json --fail-on mediu
 | Option | Meaning |
 |---|---|
 | `--fail-on` | Lowest severity that gives exit code 1: `critical`, `high` (default), `medium`, `low` or `none` |
-| `--json` | Also write the report to a JSON file |
+| `--json` | Also write the report to a JSON file, for scripts |
+| `--html` | Also write the report to an HTML file, to read or print |
 
 | Exit code | Meaning |
 |---|---|
