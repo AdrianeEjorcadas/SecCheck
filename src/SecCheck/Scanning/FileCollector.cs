@@ -4,6 +4,7 @@ namespace SecCheck.Scanning;
 public sealed record CollectedFiles(
     IReadOnlyList<SourceFile> Files,
     IReadOnlyList<SourceFile> EnvFiles,
+    IReadOnlyList<string> LinkedFolders,
     IReadOnlyList<string> UnreadableFolders);
 
 public static class FileCollector
@@ -19,6 +20,7 @@ public static class FileCollector
     {
         var files = new List<SourceFile>();
         var envFiles = new List<SourceFile>();
+        var linked = new List<string>();
         var unreadable = new List<string>();
         var folders = new Stack<string>([root]);
 
@@ -34,9 +36,14 @@ public static class FileCollector
 
                 foreach (var child in new DirectoryInfo(folder).EnumerateDirectories())
                 {
+                    if (IsSkippedFolder(child.Name))
+                        continue;
+
                     // A link can point outside the project or back to a parent. OneDrive folders have no LinkTarget.
-                    if (!IsSkippedFolder(child.Name) && child.LinkTarget is null)
+                    if (child.LinkTarget is null)
                         folders.Push(child.FullName);
+                    else
+                        linked.Add(Relative(root, child.FullName));
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -45,7 +52,7 @@ public static class FileCollector
             }
         }
 
-        return new CollectedFiles(Sorted(files), Sorted(envFiles), unreadable);
+        return new CollectedFiles(Sorted(files), Sorted(envFiles), linked, unreadable);
     }
 
     public static bool IsSkippedFolder(string name) => SkippedFolders.Contains(name);

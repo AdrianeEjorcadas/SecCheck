@@ -152,6 +152,18 @@ public sealed class VulnerablePackageRuleTests : IDisposable
         Assert.Contains(result.Gaps, g => g.Message.StartsWith("Old/packages.config"));
     }
 
+    [LinkFact]
+    public void Linked_file_of_a_restore_is_not_followed()
+    {
+        _folder.With("App/App.csproj", TestFolder.WebProject).With("other.json", "{ }")
+            .WithLink("App/obj/project.assets.json", Path.Combine("..", "..", "other.json"));
+
+        var result = Scan();
+
+        Assert.Contains(new Gap("App/obj/project.assets.json is a link to another file and was skipped", false), result.Gaps);
+        Assert.True(result.IsComplete);
+    }
+
     private ScanResult Scan() => _folder.Scan(
         new VulnerablePackageRule(new SavedData(), new FrameworkPackages([Path.Combine(_folder.Root, "packs")])));
 

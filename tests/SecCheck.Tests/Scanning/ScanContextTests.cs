@@ -1,3 +1,4 @@
+using SecCheck.Rules.Secrets;
 using SecCheck.Scanning;
 
 namespace SecCheck.Tests.Scanning;
@@ -26,6 +27,54 @@ public sealed class ScanContextTests : IDisposable
         Assert.Equal([".env", "web/.env.production"], context.EnvFiles.Select(f => f.RelativePath));
         Assert.Equal([".env.example"], context.Files.Select(f => f.RelativePath));
         Assert.Throws<InvalidOperationException>(() => context.ReadText(context.EnvFiles[0]));
+    }
+
+    [LinkFact]
+    public void Link_to_a_file_is_not_followed_but_noted()
+    {
+        using var outside = new TestFolder().With("secret.json", """{ "Password": "s3cret" }""");
+        _folder.With("a/.env", """{ "Password": "s3cret" }""")
+            .WithLink("a/appsettings.json", ".env")
+            .WithLink("b/appsettings.json", Path.Combine(outside.Root, "secret.json"))
+            .WithLink("c/appsettings.json", "no-such-file");
+
+        var result = _folder.Scan(new AppSettingsSecretRule());
+
+        Assert.Empty(result.Findings);
+        foreach (var folder in (string[])["a", "b", "c"])
+            Assert.Contains(new Gap($"{folder}/appsettings.json is a link to another file and was skipped", false), result.Gaps);
+    }
+
+    [LinkFact]
+    public void Link_named_env_is_still_an_env_file()
+    {
+        _folder.With("secrets.txt", "").WithLink(".env", "secrets.txt");
+
+        Assert.Equal([".env"], Context().EnvFiles.Select(f => f.RelativePath));
+    }
+
+    [Fact]
+    public void Link_to_a_folder_is_not_followed_but_noted()
+    {
+        using var outside = new TestFolder().With("a.cs", "");
+        _folder.With("web/b.cs", "").WithLinkedFolder("web/shared", outside.Root).WithLinkedFolder("node_modules", outside.Root);
+
+        var context = Context();
+
+        Assert.Equal(["web/b.cs"], context.Files.Select(f => f.RelativePath));
+        Assert.Equal([new Gap("The folder web/shared is a link to another folder and was skipped", false)], context.Gaps);
+    }
+
+    [Fact]
+    public void The_scanned_folder_itself_can_be_a_link()
+    {
+        using var project = new TestFolder().With("a.cs", "");
+        _folder.WithLinkedFolder("project", project.Root);
+
+        var context = new ScanContext(Path.Combine(_folder.Root, "project"));
+
+        Assert.Equal(["a.cs"], context.Files.Select(f => f.RelativePath));
+        Assert.Empty(context.Gaps);
     }
 
     [Fact]
