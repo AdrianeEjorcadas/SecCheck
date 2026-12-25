@@ -2,10 +2,12 @@ using SecCheck.Rules;
 
 namespace SecCheck.Scanning;
 
+/// <param name="Findings">Without the ignored ones, so that only these decide the exit code.</param>
 public sealed record ScanResult(
     string Root,
     int FileCount,
     IReadOnlyList<Finding> Findings,
+    IReadOnlyList<IgnoredFinding> Ignored,
     IReadOnlyList<Gap> Gaps)
 {
     public bool IsComplete => !Gaps.Any(g => g.IsFailure);

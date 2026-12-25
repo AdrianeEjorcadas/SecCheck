@@ -29,7 +29,7 @@ public sealed class KnownTokenRule : IRule
             {
                 var (severity, exposure) = Exposure.Of(file, context);
                 var line = text.AsSpan(0, position).Count('\n') + 1;
-                yield return new Finding(Info, severity, file, line, $"Looks like a {name}, and {exposure}");
+                yield return new Finding(Info, severity, file, line, name, $"Looks like a {name}, and {exposure}");
             }
         }
     }

@@ -29,5 +29,7 @@ internal sealed record Endpoint(
     public string LastSegment =>
         Template.Split('/').LastOrDefault(part => part.Length > 0 && !part.Contains('{') && !part.Contains('[')) ?? "";
 
-    public string Description => $"{Verb} {(Template.Length > 0 ? $"\"{Template}\" " : "")}({Controller}.{Method})";
+    public string FullName => $"{Controller}.{Method}";
+
+    public string Description => $"{Verb} {(Template.Length > 0 ? $"\"{Template}\" " : "")}({FullName})";
 }

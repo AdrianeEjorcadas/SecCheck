@@ -25,7 +25,8 @@ public sealed class MissingAuthorizationRule : IRule
         {
             if (Judge(endpoint) is var (severity, problem))
                 yield return new Finding(
-                    Info, severity, endpoint.File.File, endpoint.Line, $"{endpoint.Description} {problem}");
+                    Info, severity, endpoint.File.File, endpoint.Line, endpoint.FullName,
+                    $"{endpoint.Description} {problem}");
         }
     }
 
