@@ -36,7 +36,7 @@ public sealed class SubjectTests : IDisposable
                     }
                 }
                 """)
-            .With("web/a.ts", "localStorage.setItem('accessToken', t); el.innerHTML = article.body;")
+            .With("web/a.ts", "localStorage.setItem('accessToken', t); el.innerHTML = article.body; const apiKey = 's3cret-value';")
             .WithGit();
 
         var subjects = _folder.Scan([.. RuleSet.All]).Findings
@@ -57,6 +57,7 @@ public sealed class SubjectTests : IDisposable
                 "SEC002 GitHub token",
                 "SEC003 CreateAsync password",
                 "SEC003 Jwt:Key",
+                "SEC003 apiKey",
                 "SEC003 connection string",
                 "SEC003 dbPassword",
                 "SEC003 signing key",
