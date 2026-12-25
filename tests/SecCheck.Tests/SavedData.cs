@@ -5,6 +5,18 @@ namespace SecCheck.Tests;
 /// <summary>Small copies of the real lists, in the same format, so that no test needs the internet.</summary>
 public sealed class SavedData : IOnlineData
 {
+    /// <summary>What the last scan sent to npm.</summary>
+    public string? SentToNpm { get; private set; }
+
+    /// <summary>The "vulnerabilities" that npm answers with.</summary>
+    public string NpmAnswer { get; init; } = "";
+
+    public string AuditNpm(string packageLock)
+    {
+        SentToNpm = packageLock;
+        return $$"""{ "auditReportVersion": 2, "vulnerabilities": { {{NpmAnswer}} } }""";
+    }
+
     public string Download(string address) => address switch
     {
         "https://api.nuget.org/v3/index.json" => """
@@ -38,5 +50,7 @@ public sealed class SavedData : IOnlineData
 
 public sealed class NoConnection : IOnlineData
 {
-    public string Download(string address) => throw new OnlineDataException(address, new HttpRequestException());
+    public string Download(string address) => throw new OnlineDataException($"Could not download {address}");
+
+    public string AuditNpm(string packageLock) => throw new OnlineDataException("npm is not installed");
 }

@@ -21,7 +21,9 @@ public sealed class HttpOnlineData : IOnlineData
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) // The second is a timeout.
         {
-            throw new OnlineDataException(address, e);
+            throw new OnlineDataException($"Could not download {address}", e);
         }
     }
+
+    public string AuditNpm(string packageLock) => NpmCommand.Audit(packageLock);
 }
