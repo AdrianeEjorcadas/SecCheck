@@ -21,6 +21,10 @@ public sealed class SecretRuleTests : IDisposable
     [InlineData("""{ "Mail": [ { "Password": "s3cret" } ] }""", "\"Mail:Password\"")]
     [InlineData("""{ "Redis": "redis://app:${PASS}@one,redis://app:s3cret@two" }""", "\"Redis\"")]
     [InlineData("""{ "Db": "Host=x;Password=<set me>;Pwd=s3cret" }""", "\"Db\"")]
+    [InlineData("""{ "Redis": "redis://:s3cret@host:6379" }""", "\"Redis\"")]
+    [InlineData("""{ "Redis": "host:6379,password=s3cret" }""", "\"Redis\"")]
+    [InlineData("""{ "Redis": "one.cache.example:6380,two:6380,ssl=True,password = s3cret,abortConnect=False" }""", "\"Redis\"")]
+    [InlineData("""{ "Redis": "${HOST}:6379,Password=s3cret,ssl=True" }""", "\"Redis\"")]
     public void Appsettings_with_a_real_secret_is_found(string json, string name)
     {
         var finding = Assert.Single(ScanAppSettings(json));
@@ -38,6 +42,14 @@ public sealed class SecretRuleTests : IDisposable
     [InlineData("""{ "Links": { "ResetPassword": "/reset-password", "Key": "plain" } }""")]
     [InlineData("""{ "Jwt": { /* "Key": "s3cret" */ "ExpiryMinutes": 15, }, }""")]
     [InlineData("""{ "Redis": "redis://app:${FIRST}@one,redis://app:${SECOND}@two" }""")]
+    [InlineData("""{ "Redis": "redis://:${PASS}@host:6379" }""")]
+    [InlineData("""{ "Redis": "redis://host:6379/0" }""")]
+    [InlineData("""{ "Redis": "host:6379,password=${PASS},ssl=True" }""")]
+    [InlineData("""{ "Redis": "host:6379,password=,ssl=True" }""")]
+    [InlineData("""{ "Redis": "host:6379,ssl=True,resetpassword=s3cret" }""")]
+    [InlineData("""{ "Redis": "Fields: name,password=required" }""")]
+    [InlineData("""{ "Redis": "Connect to host:6379,password=required" }""")]
+    [InlineData("""{ "Redis": "name,password=required" }""")]
     public void Appsettings_without_a_real_secret_is_not_reported(string json) => Assert.Empty(ScanAppSettings(json));
 
     [Fact]
@@ -148,6 +160,8 @@ public sealed class SecretRuleTests : IDisposable
     [InlineData("""void M() { options.UseNpgsql($"Host={host};Password=s3cret;Database={name}"); }""")]
     [InlineData("""void M() { options.UseNpgsql($"Host=x;Password={first};Pwd=s3cret"); }""")]
     [InlineData("""void M() { options.UseNpgsql($"Host=x;Password=s3cret-value{more}"); }""")]
+    [InlineData("""object R = ConnectionMultiplexer.Connect("localhost:6379,password=s3cret");""")]
+    [InlineData("""object R = ConnectionMultiplexer.Connect($"{host}:{port},ssl={ssl},password=s3cret");""")]
     public void Hardcoded_secret_is_found(string member)
     {
         var finding = Assert.Single(ScanCode(member));
@@ -206,6 +220,7 @@ public sealed class SecretRuleTests : IDisposable
     [InlineData("""void M() { options.UseNpgsql($"Host=x;Password={first}-{second}"); }""")]
     [InlineData("""void M() { Connect($"postgres://{user}:{password}@{host}/db1"); }""")]
     [InlineData("""void M() { Connect($"https://api:key-{apiKey}@host"); }""")]
+    [InlineData("""object R = ConnectionMultiplexer.Connect($"{host}:6379,password={password},ssl=True");""")]
     [InlineData("""void M() { options.UseNpgsql($"Host=x;Password='{password}';Timeout=30"); }""")]
     [InlineData("""object C = new NetworkCredential("admin-user-1", password);""")]
     [InlineData("""object C = new NetworkCredential("admin", "<password>");""")]

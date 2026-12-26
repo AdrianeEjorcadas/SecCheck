@@ -65,8 +65,12 @@ public static partial class SecretValues
         return null;
     }
 
+    // The forms are Host=x;Password=y, then scheme://user:y@host, where Redis needs no user, then host:6379,password=y.
+    // The last one has to start like an address, because "name,password=required" is an ordinary text.
     [GeneratedRegex(
-        """(^|;)\s*(password|pwd|accountkey|sharedaccesskey)\s*=\s*(?<value>[^;]+)|://[^\s/:@]+:(?<value>[^\s/@]+)@""",
+        """(^|;)\s*(password|pwd|accountkey|sharedaccesskey)\s*=\s*(?<value>[^;]+)"""
+            + """|://[^\s/:@]*:(?<value>[^\s/@]+)@"""
+            + """|^\s*[^\s,=/]+:[\d\0]+,(.*,)?\s*password\s*=\s*(?<value>[^,]+)""",
         RegexOptions.IgnoreCase | RegexOptions.ExplicitCapture,
         matchTimeoutMilliseconds: 2000)]
     private static partial Regex PasswordInText();
