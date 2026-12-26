@@ -47,6 +47,19 @@ dotnet tool install --global SecCheck --add-source artifacts
 
 To try it without installing, write `dotnet run --project src/SecCheck --` instead of `seccheck` in the examples below.
 
+### Update
+
+An old copy misses what newer versions find, and its report cannot tell you. To replace it:
+
+```
+git pull
+dotnet pack src/SecCheck -o artifacts
+dotnet tool uninstall --global SecCheck
+dotnet tool install --global SecCheck --add-source artifacts
+```
+
+`dotnet tool update` is not enough: it keeps the old copy when the version number is the same. `seccheck --version` shows the version and the commit that you have, and the [changelog](CHANGELOG.md) lists what changed.
+
 ---
 
 ## 💻 Usage
@@ -145,6 +158,8 @@ To add a rule:
 2. Add it to `RuleSet.Create`.
 3. Test a vulnerable case, a safe case and a case that only looks vulnerable. `TestFolder` creates the project to scan.
 4. Describe it in the table in [docs/rules.md](docs/rules.md#rules).
+
+If people who use SecCheck will notice your change, add a line to the [changelog](CHANGELOG.md). When the newest version there is already in use, raise `<Version>` in `src/SecCheck/SecCheck.csproj` and start a new section for it.
 
 ---
 
