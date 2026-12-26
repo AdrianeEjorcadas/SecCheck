@@ -8,7 +8,7 @@ public static class Scanner
     /// <summary>A usual thread has 1 to 8 MB. The C# parser needs more for the long chains in generated code.</summary>
     private const int StackSize = 64 * 1024 * 1024;
 
-    public static ScanResult Scan(string root, IReadOnlyList<IRule> rules, IScanObserver? observer = null)
+    public static ScanResult Scan(string root, IReadOnlyList<IRule> rules, params IReadOnlyList<IScanObserver> observers)
     {
         ScanResult? result = null;
         ExceptionDispatchInfo? error = null;
@@ -17,7 +17,7 @@ public static class Scanner
             {
                 try
                 {
-                    result = ScanHere(root, rules, observer);
+                    result = ScanHere(root, rules, observers);
                 }
                 catch (Exception e)
                 {
@@ -31,23 +31,26 @@ public static class Scanner
         return result!;
     }
 
-    private static ScanResult ScanHere(string root, IReadOnlyList<IRule> rules, IScanObserver? observer)
+    private static ScanResult ScanHere(string root, IReadOnlyList<IRule> rules, IReadOnlyList<IScanObserver> observers)
     {
-        var context = new ScanContext(root, observer);
+        var context = new ScanContext(root, observers);
         NoteUnsupportedProjects(context);
 
         var findings = new List<Finding>();
         foreach (var (index, rule) in rules.Index())
         {
-            observer?.Checking(rule.Info, index + 1, rules.Count);
+            context.Tell(observer => observer.Checking(rule.Info, index + 1, rules.Count));
+            var before = findings.Count;
             try
             {
                 findings.AddRange(rule.Check(context));
+                context.Tell(observer => observer.Checked(rule.Info, findings.Count - before));
             }
             catch (Exception e)
             {
                 // One broken rule must not hide the others. Only the type, because a message can quote scanned text.
                 context.AddFailure($"Rule {rule.Info.Id} stopped with {e.GetType().Name}");
+                context.Tell(observer => observer.Crashed(e));
             }
         }
 

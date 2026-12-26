@@ -56,7 +56,7 @@ public static class Cli
             var rules = RuleSet.Create(source, withHistory: !parsed.GetValue(noHistory));
             ScanResult result;
             using (var progress = progressWidth is null ? null : new ConsoleProgress(error, progressWidth))
-                result = Scanner.Scan(folder.FullName, rules, progress);
+                result = Scanner.Scan(folder.FullName, rules, progress is null ? [] : [progress]);
 
             new ConsoleReporter(useColour).Write(result, output);
 
