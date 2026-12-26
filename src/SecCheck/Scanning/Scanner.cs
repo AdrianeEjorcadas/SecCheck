@@ -8,7 +8,7 @@ public static class Scanner
     /// <summary>A usual thread has 1 to 8 MB. The C# parser needs more for the long chains in generated code.</summary>
     private const int StackSize = 64 * 1024 * 1024;
 
-    public static ScanResult Scan(string root, IReadOnlyList<IRule> rules)
+    public static ScanResult Scan(string root, IReadOnlyList<IRule> rules, IScanObserver? observer = null)
     {
         ScanResult? result = null;
         ExceptionDispatchInfo? error = null;
@@ -17,7 +17,7 @@ public static class Scanner
             {
                 try
                 {
-                    result = ScanHere(root, rules);
+                    result = ScanHere(root, rules, observer);
                 }
                 catch (Exception e)
                 {
@@ -31,14 +31,15 @@ public static class Scanner
         return result!;
     }
 
-    private static ScanResult ScanHere(string root, IReadOnlyList<IRule> rules)
+    private static ScanResult ScanHere(string root, IReadOnlyList<IRule> rules, IScanObserver? observer)
     {
-        var context = new ScanContext(root);
+        var context = new ScanContext(root, observer);
         NoteUnsupportedProjects(context);
 
         var findings = new List<Finding>();
-        foreach (var rule in rules)
+        foreach (var (index, rule) in rules.Index())
         {
+            observer?.Checking(rule.Info, index + 1, rules.Count);
             try
             {
                 findings.AddRange(rule.Check(context));

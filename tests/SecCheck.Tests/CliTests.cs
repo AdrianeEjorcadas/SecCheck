@@ -197,5 +197,39 @@ public sealed class CliTests : IDisposable
             Assert.Contains($"[FAILED] {rule} did not run", _output.ToString());
     }
 
+    [Fact]
+    public void Progress_is_shown_during_the_scan_and_gone_before_the_report()
+    {
+        var terminal = new StringWriter(); // A terminal shows the output and the errors together.
+
+        Cli.Run([_folder.Root, "--online"], terminal, terminal, useColour: false, () => new SlowData(), () => 80);
+
+        var (progress, report) = (terminal.ToString().Split("SecCheck: ")[0], terminal.ToString().Split("SecCheck: ")[1]);
+        Assert.Contains("\rChecking ", progress);
+        Assert.EndsWith(" \r", progress);
+        Assert.DoesNotContain("Checking ", report);
+    }
+
+    [Fact]
+    public void Without_a_terminal_there_is_no_progress()
+    {
+        Cli.Run([_folder.Root, "--online"], _output, _error, useColour: false, () => new SlowData());
+
+        Assert.StartsWith("SecCheck: ", _output.ToString());
+        Assert.Equal("", _error.ToString());
+    }
+
     private int Run(params string[] args) => Cli.Run(args, _output, _error, useColour: false);
+
+    /// <summary>Slow enough for the progress to appear.</summary>
+    private sealed class SlowData : IOnlineData
+    {
+        public string Download(string address)
+        {
+            Thread.Sleep(500);
+            throw new OnlineDataException($"Could not download {address}");
+        }
+
+        public string AuditNpm(string packageLock) => throw new OnlineDataException("npm is not installed");
+    }
 }

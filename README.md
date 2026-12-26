@@ -69,6 +69,12 @@ seccheck <folder>
 seccheck <folder> --json report.json --fail-on medium
 ```
 
+During a scan, one line shows the current step, and for a long step also its seconds. It disappears before the report, and it is only shown in a terminal, so it never ends up in a file or a build log:
+
+```
+Checking 12/18  INJ001 SQL built from text  5 s
+```
+
 Each finding shows the place, the reason and the fix. This is a shortened report:
 
 ```
