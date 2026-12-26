@@ -11,8 +11,14 @@ public static class Cli
     private const int Failed = 2;
 
     /// <param name="connect">Only called with --online. Tests replace it.</param>
+    /// <param name="progressWidth">The width of the terminal behind <paramref name="error"/>. Null shows no progress.</param>
     public static int Run(
-        string[] args, TextWriter output, TextWriter error, bool useColour, Func<IOnlineData>? connect = null)
+        string[] args,
+        TextWriter output,
+        TextWriter error,
+        bool useColour,
+        Func<IOnlineData>? connect = null,
+        Func<int>? progressWidth = null)
     {
         var path = new Argument<DirectoryInfo>("path") { Description = "The project folder to check" };
         var failOn = new Option<string>("--fail-on")
@@ -47,7 +53,11 @@ public static class Cli
             }
 
             var source = parsed.GetValue(online) ? connect?.Invoke() ?? new HttpOnlineData() : null;
-            var result = Scanner.Scan(folder.FullName, RuleSet.Create(source, withHistory: !parsed.GetValue(noHistory)));
+            var rules = RuleSet.Create(source, withHistory: !parsed.GetValue(noHistory));
+            ScanResult result;
+            using (var progress = progressWidth is null ? null : new ConsoleProgress(error, progressWidth))
+                result = Scanner.Scan(folder.FullName, rules, progress);
+
             new ConsoleReporter(useColour).Write(result, output);
 
             (IReporter Reporter, FileInfo? File)[] reports =
