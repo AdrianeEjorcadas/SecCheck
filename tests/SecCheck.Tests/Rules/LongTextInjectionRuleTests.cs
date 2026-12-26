@@ -22,6 +22,16 @@ public sealed class LongTextInjectionRuleTests : IDisposable
         Assert.Contains("a and b", finding.Message);
     }
 
+    [Theory]
+    [InlineData("a ?? ")]
+    [InlineData("b == \"\" ? a : ")]
+    public async Task Long_list_of_choices_is_read(string choice)
+    {
+        var finding = Assert.Single(await Scan($"""Run("SELECT x FROM users WHERE y = " + ({Repeat(choice, 5_000)}b));"""));
+
+        Assert.Contains("a and b", finding.Message);
+    }
+
     [Fact]
     public async Task Text_that_doubles_on_each_line_is_read()
     {

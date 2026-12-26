@@ -41,6 +41,8 @@ public sealed class DeepFileTests : IDisposable
     [InlineData("object D(object v) => ", "(", "v", ")", ";", 400)]
     [InlineData("void D() ", "{", "", "}", "", 400)]
     [InlineData("void D() { ", "f(() => { ", "", " });", " }", 160)]
+    [InlineData("string D(int a) => ", "a == 1 ? \"x\" : ", "\"\"", "", ";", 5_000)]
+    [InlineData("object D(object v) => v", "?.B", "", "", ";", 10_000)]
     [InlineData("void D(int a) { ", "if (a == 1) { } else ", "{ }", "", " }", 5_000)]
     [InlineData("object D(object v) => v", ".B()", "", "", ";", 20_000)]
     [InlineData("char[] D = [", "'(', ", "", "", "];", 2_000)]

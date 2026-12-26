@@ -1,10 +1,37 @@
+using System.Runtime.ExceptionServices;
 using SecCheck.Rules;
 
 namespace SecCheck.Scanning;
 
 public static class Scanner
 {
+    /// <summary>A usual thread has 1 to 8 MB. The C# parser needs more for the long chains in generated code.</summary>
+    private const int StackSize = 64 * 1024 * 1024;
+
     public static ScanResult Scan(string root, IReadOnlyList<IRule> rules)
+    {
+        ScanResult? result = null;
+        ExceptionDispatchInfo? error = null;
+        var thread = new Thread(
+            () =>
+            {
+                try
+                {
+                    result = ScanHere(root, rules);
+                }
+                catch (Exception e)
+                {
+                    error = ExceptionDispatchInfo.Capture(e); // Nobody could catch it on this thread.
+                }
+            },
+            StackSize);
+        thread.Start();
+        thread.Join();
+        error?.Throw();
+        return result!;
+    }
+
+    private static ScanResult ScanHere(string root, IReadOnlyList<IRule> rules)
     {
         var context = new ScanContext(root);
         NoteUnsupportedProjects(context);
