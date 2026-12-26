@@ -2,6 +2,10 @@
 
 What changed for people who use SecCheck, with the newest version first. To get the newest version, see [Update](README.md#update).
 
+## 0.3.0 – 2026-12-26
+
+- A line in the terminal shows what the scan is doing, so that a long scan does not look like a program that hangs.
+
 ## 0.2.0 – 2026-12-26
 
 A project without findings in 0.1.0 can have some now, because this version finds more.
