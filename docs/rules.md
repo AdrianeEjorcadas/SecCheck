@@ -61,6 +61,7 @@ INJ001 looks for SQL text and not for database calls, because the text is often 
 - They cannot see who controls a value, so some findings are harmless, such as a date that your own method returns as text. A parameter is still the better choice there.
 - Fixed texts, and values that are visibly a number, a date or a `Guid`, are not reported. Neither are the EF Core methods that make parameters, such as `FromSql($"...")`.
 - SQL that is built with `StringBuilder` or across several methods is not found.
+- Only the first 100,000 characters of a text decide whether it is SQL. The values after them still count.
 
 ## How TypeScript is judged
 
