@@ -28,13 +28,14 @@ public sealed partial class SqlInjectionRule : IRule
     public IEnumerable<Finding> Check(ScanContext context)
     {
         var reader = new BuiltTextReader(context);
+        var summaries = new Dictionary<string, string?>(); // Each sql += "..." asks for the text of the same variable.
         foreach (var file in context.CSharpFiles)
         {
             // Outer expressions come first, so the smaller ones inside them have nothing new to report.
             var reported = new HashSet<ExpressionSyntax>();
             foreach (var node in file.Root.DescendantNodes())
             {
-                if (ReadSql(node, reader) is not var (expression, built, sql))
+                if (ReadSql(node, reader, SummaryOf) is not var (expression, built, sql))
                     continue;
 
                 var values = built.OpenValues.Where(reported.Add).ToList();
@@ -47,10 +48,17 @@ public sealed partial class SqlInjectionRule : IRule
                     $"{expression.PlaceName()} puts {BuiltText.Describe(values)} into the text of an SQL command ({sql})");
             }
         }
+
+        string? SummaryOf(string text)
+        {
+            if (!summaries.TryGetValue(text, out var summary))
+                summaries[text] = summary = Summary(text);
+            return summary;
+        }
     }
 
     private static (ExpressionSyntax Expression, BuiltText Built, string Sql)? ReadSql(
-        SyntaxNode node, BuiltTextReader reader)
+        SyntaxNode node, BuiltTextReader reader, Func<string, string?> summaryOf)
     {
         switch (node)
         {
@@ -60,7 +68,7 @@ public sealed partial class SqlInjectionRule : IRule
             case AssignmentExpressionSyntax { Left: IdentifierNameSyntax target } assignment
                 when IsBuilt(assignment.Right) || assignment.IsKind(SyntaxKind.AddAssignmentExpression):
                 return Judge(assignment.Right, () => reader.ReadVariable(target));
-            case ExpressionSyntax expression when IsBuilt(expression):
+            case ExpressionSyntax expression when IsBuilt(expression) && !IsStartOfSum(expression):
                 return Judge(expression, () => null);
             default:
                 return null;
@@ -71,7 +79,7 @@ public sealed partial class SqlInjectionRule : IRule
             var built = reader.Read(expression);
             if (built.OpenValues.Count == 0)
                 return null;
-            return (Summary(built.Text) ?? Summary(readAll()?.Text ?? "")) is { } sql ? (expression, built, sql) : null;
+            return (summaryOf(built.Text) ?? summaryOf(readAll()?.Text ?? "")) is { } sql ? (expression, built, sql) : null;
         }
     }
 
@@ -82,6 +90,11 @@ public sealed partial class SqlInjectionRule : IRule
         InvocationExpressionSyntax call => call.MethodName() is "Format" or "Concat",
         _ => false
     };
+
+    /// <summary>a + b in a + b + c. The whole sum was read already, and has the same start and all the values.</summary>
+    private static bool IsStartOfSum(ExpressionSyntax expression) =>
+        expression.IsKind(SyntaxKind.AddExpression)
+        && expression.Parent is BinaryExpressionSyntax both && both.IsKind(SyntaxKind.AddExpression) && both.Left == expression;
 
     private static bool IsSafeUse(ExpressionSyntax expression) => expression switch
     {
