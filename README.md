@@ -97,6 +97,7 @@ Found: 1 high.
 | `--json` | Also write the report to a JSON file, for scripts |
 | `--html` | Also write the report to an HTML file, to read or print |
 | `--sarif` | Also write the report to a SARIF 2.1.0 file, for GitHub code scanning and editors |
+| `--no-log` | Do not keep a [log](#logs) of this run |
 
 `--online` sends the **names and versions of your npm packages** to npmjs.org. The other online checks send nothing about the project. See [what `--online` does](docs/rules.md#what---online-does).
 
@@ -109,6 +110,28 @@ In SARIF, Critical and High both become `error`, Medium becomes `warning` and Lo
 | 0 | Nothing at or above the threshold |
 | 1 | Findings at or above the threshold |
 | 2 | Wrong arguments, or an incomplete scan: a rule failed, a file could not be read or is nested too deeply, or `seccheck.json` is wrong |
+
+### Logs
+
+Every scan keeps a log in your user folder, never in the scanned project. Look there when a scan is slow, stops or hangs: each step has its time in seconds, and the last line shows where it was.
+
+| System | Folder |
+|---|---|
+| Windows | `%LOCALAPPDATA%\SecCheck\logs` |
+| Linux | `~/.local/share/SecCheck/logs` |
+
+```
+   1.902  INJ001 started (12/18)
+   2.114  INJ001 finished, findings: 3
+   2.115  INJ002 started (13/18)
+   2.120  FAILED: Rule INJ002 stopped with NullReferenceException
+   2.120  Error: NullReferenceException
+            at BuiltText.PartsOf (BuiltText.cs:120)
+```
+
+- Only the newest 10 logs stay. When the exit code is 2, SecCheck also shows the path of the log.
+- A log never contains secrets or text from your files, but it does contain **names of your files and projects**. Look through it before you share it.
+- If the log cannot be written, you get a warning. The report and the exit code stay the same.
 
 ### Ignore a finding
 
@@ -177,4 +200,4 @@ SecCheck is available under the [MIT License](LICENSE).
 
 ## 📩 Contact
 
-For a question, a bug or a wrong finding, open an issue in this GitHub repository. Never paste a real secret into an issue: the rule id and a made-up example are enough.
+For a question, a bug or a wrong finding, open an issue in this GitHub repository. Never paste a real secret into an issue: the rule id and a made-up example are enough. If a rule stopped, the part of the [log](#logs) with the error helps most.
