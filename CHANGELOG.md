@@ -5,6 +5,7 @@ What changed for people who use SecCheck, with the newest version first. To get 
 ## 0.3.0 – 2026-12-26
 
 - A line in the terminal shows what the scan is doing, so that a long scan does not look like a program that hangs.
+- Every scan keeps a log in your user folder, with the time of each step and the place where a rule stopped. See [Logs](README.md#logs). `--no-log` turns it off.
 
 ## 0.2.0 – 2026-12-26
 

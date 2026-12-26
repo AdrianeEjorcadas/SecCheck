@@ -12,13 +12,15 @@ public static class Cli
 
     /// <param name="connect">Only called with --online. Tests replace it.</param>
     /// <param name="progressWidth">The width of the terminal behind <paramref name="error"/>. Null shows no progress.</param>
+    /// <param name="logFolder">Gets a log of the run. Null writes none.</param>
     public static int Run(
         string[] args,
         TextWriter output,
         TextWriter error,
         bool useColour,
         Func<IOnlineData>? connect = null,
-        Func<int>? progressWidth = null)
+        Func<int>? progressWidth = null,
+        string? logFolder = null)
     {
         var path = new Argument<DirectoryInfo>("path") { Description = "The project folder to check" };
         var failOn = new Option<string>("--fail-on")
@@ -38,9 +40,10 @@ public static class Cli
         {
             Description = "Also write the report to this SARIF file, for GitHub code scanning"
         };
+        var noLog = new Option<bool>("--no-log") { Description = "Do not keep a log of this run in your user folder" };
         var command = new RootCommand("Checks the source code of .NET and Angular projects for security problems.")
         {
-            path, failOn, online, noHistory, json, html, sarif
+            path, failOn, online, noHistory, json, html, sarif, noLog
         };
 
         command.SetAction(parsed =>
@@ -52,12 +55,25 @@ public static class Cli
                 return Failed;
             }
 
+            return WithLog(parsed.GetValue(noLog) ? null : logFolder, error, log => Check(parsed, folder, log));
+        });
+
+        int Check(ParseResult parsed, DirectoryInfo folder, ScanLog? log)
+        {
+            log?.Begin(
+                folder.Name,
+                $"online: {parsed.GetValue(online)}, history: {!parsed.GetValue(noHistory)}, fail on: {parsed.GetValue(failOn)}");
+
             var source = parsed.GetValue(online) ? connect?.Invoke() ?? new HttpOnlineData() : null;
             var rules = RuleSet.Create(source, withHistory: !parsed.GetValue(noHistory));
             ScanResult result;
             using (var progress = progressWidth is null ? null : new ConsoleProgress(error, progressWidth))
-                result = Scanner.Scan(folder.FullName, rules, progress);
+            {
+                IScanObserver?[] observers = [progress, log];
+                result = Scanner.Scan(folder.FullName, rules, [.. observers.OfType<IScanObserver>()]);
+            }
 
+            log?.Step($"Scan finished, findings: {result.Findings.Count}, ignored: {result.Ignored.Count}");
             new ConsoleReporter(useColour).Write(result, output);
 
             (IReporter Reporter, FileInfo? File)[] reports =
@@ -68,12 +84,12 @@ public static class Cli
             ];
             var allWritten = true;
             foreach (var (reporter, file) in reports)
-                allWritten &= file is null || TryWrite(reporter, result, file, error);
+                allWritten &= file is null || TryWrite(reporter, result, file, error, log);
 
             if (!allWritten)
                 return Failed;
             return result.ExitCode(ParseThreshold(parsed.GetRequiredValue(failOn)));
-        });
+        }
 
         // The parser drops a first argument that looks like the program itself, which a folder called "SecCheck" does.
         // With the real name in front, it drops that instead.
@@ -89,8 +105,40 @@ public static class Cli
         return parseResult.Errors.Count > 0 ? Failed : exitCode;
     }
 
-    private static bool TryWrite(IReporter reporter, ScanResult result, FileInfo file, TextWriter error)
+    /// <summary>
+    /// Nobody asked for the log, so a log that cannot be written gives a warning, but never another exit code.
+    /// </summary>
+    private static int WithLog(string? logFolder, TextWriter error, Func<ScanLog?, int> run)
     {
+        if (logFolder is null)
+            return run(null);
+
+        var file = LogFolder.TryCreate(logFolder);
+        using var log = file is null ? null : new ScanLog(file.Value.Writer);
+        var exitCode = Failed;
+        try
+        {
+            exitCode = run(log);
+            log?.Step($"Exit code: {exitCode}");
+            return exitCode;
+        }
+        catch (Exception e)
+        {
+            log?.Crashed(e);
+            throw;
+        }
+        finally
+        {
+            if (log is null || log.HasFailed)
+                error.WriteLine($"Could not write a log in {logFolder}. This does not change the result.");
+            else if (exitCode == Failed)
+                error.WriteLine($"The log of this run: {file!.Value.Path}");
+        }
+    }
+
+    private static bool TryWrite(IReporter reporter, ScanResult result, FileInfo file, TextWriter error, ScanLog? log)
+    {
+        log?.Step($"Writing the report with {reporter.GetType().Name}");
         try
         {
             using var writer = file.CreateText();
@@ -100,6 +148,7 @@ public static class Cli
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             error.WriteLine($"Could not write the report to {file.FullName}");
+            log?.Crashed(e);
             return false;
         }
     }

@@ -79,13 +79,17 @@ public sealed class CliTests : IDisposable
         var html = Path.Combine(_folder.Root, "report.html");
         var sarif = Path.Combine(_folder.Root, "report.sarif");
 
-        Run(_folder.Root, "--json", json, "--html", html, "--sarif", sarif);
+        using var logs = new TestFolder();
+        RunWithLog(logs.Root, _folder.Root, "--json", json, "--html", html, "--sarif", sarif);
 
         Assert.All(["SEC001", "SEC002", "SEC003", "SEC004", "SEC005"], id => Assert.Contains(id, _output.ToString()));
         Assert.DoesNotContain(marker, _output.ToString() + _error);
         Assert.DoesNotContain(marker, File.ReadAllText(json));
         Assert.DoesNotContain(marker, File.ReadAllText(html));
         Assert.DoesNotContain(marker, File.ReadAllText(sarif));
+        var log = ReadLog(logs);
+        Assert.Contains("appsettings.Broken.json is not valid JSON", log);
+        Assert.DoesNotContain(marker, log);
     }
 
     [Fact]
@@ -219,7 +223,88 @@ public sealed class CliTests : IDisposable
         Assert.Equal("", _error.ToString());
     }
 
+    [Fact]
+    public void Every_run_keeps_a_log_outside_the_project()
+    {
+        using var logs = new TestFolder();
+        var before = Directory.GetFiles(_folder.Root, "*", SearchOption.AllDirectories);
+
+        Assert.Equal(0, RunWithLog(logs.Root, _folder.Root));
+
+        var log = ReadLog(logs);
+        Assert.Contains($"Project: {Path.GetFileName(_folder.Root)}, online: False, history: True, fail on: high", log);
+        Assert.Contains("AUTH001 finished, findings: 0", log);
+        Assert.EndsWith("Exit code: 0", log.TrimEnd());
+        Assert.DoesNotContain(_folder.Root, log);
+        Assert.Equal("", _error.ToString()); // Nothing went wrong, so nobody needs to know the path.
+        Assert.Equal(before, Directory.GetFiles(_folder.Root, "*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void An_incomplete_scan_says_where_its_log_is()
+    {
+        using var logs = new TestFolder();
+        _folder.With("App/Broken.csproj", "<Project");
+
+        Assert.Equal(2, RunWithLog(logs.Root, _folder.Root));
+
+        Assert.Contains($"The log of this run: {Assert.Single(Directory.GetFiles(logs.Root))}", _error.ToString());
+    }
+
+    [Fact]
+    public void An_unexpected_error_is_in_the_log_without_its_message()
+    {
+        using var logs = new TestFolder();
+
+        Assert.Throws<InvalidOperationException>(() => Cli.Run(
+            [_folder.Root, "--online"], _output, _error, useColour: false,
+            () => throw new InvalidOperationException("s3cret"), logFolder: logs.Root));
+
+        Assert.Contains("Error: InvalidOperationException", ReadLog(logs));
+        Assert.DoesNotContain("s3cret", ReadLog(logs));
+        Assert.Contains("The log of this run: ", _error.ToString());
+    }
+
+    [Fact]
+    public void A_report_that_cannot_be_written_is_in_the_log()
+    {
+        using var logs = new TestFolder();
+
+        Assert.Equal(2, RunWithLog(logs.Root, _folder.Root, "--json", Path.Combine(_folder.Root, "missing", "report.json")));
+
+        Assert.Contains("Error: DirectoryNotFoundException", ReadLog(logs));
+    }
+
+    [Fact]
+    public void No_log_can_be_asked_for()
+    {
+        using var logs = new TestFolder();
+
+        Assert.Equal(0, RunWithLog(logs.Root, _folder.Root, "--no-log"));
+
+        Assert.Empty(Directory.GetFiles(logs.Root));
+        Assert.Equal("", _error.ToString());
+    }
+
+    [Fact]
+    public void A_log_that_cannot_be_written_only_gives_a_warning()
+    {
+        using var logs = new TestFolder().With("file", "");
+        var noFolder = Path.Combine(logs.Root, "file");
+
+        Assert.Equal(0, RunWithLog(noFolder, _folder.Root));
+
+        Assert.Equal(
+            $"Could not write a log in {noFolder}. This does not change the result.", _error.ToString().TrimEnd());
+        Assert.Contains("No findings", _output.ToString());
+    }
+
     private int Run(params string[] args) => Cli.Run(args, _output, _error, useColour: false);
+
+    private int RunWithLog(string logFolder, params string[] args) =>
+        Cli.Run(args, _output, _error, useColour: false, logFolder: logFolder);
+
+    private static string ReadLog(TestFolder logs) => File.ReadAllText(Assert.Single(Directory.GetFiles(logs.Root)));
 
     /// <summary>Slow enough for the progress to appear.</summary>
     private sealed class SlowData : IOnlineData

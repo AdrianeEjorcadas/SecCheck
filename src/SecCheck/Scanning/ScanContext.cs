@@ -12,14 +12,17 @@ public sealed class ScanContext
 
     private readonly Dictionary<SourceFile, string?> _texts = [];
     private readonly HashSet<Gap> _gaps = [];
+    private readonly IReadOnlyList<IScanObserver> _observers;
 
-    public ScanContext(string root, IScanObserver? observer = null)
+    public ScanContext(string root, params IReadOnlyList<IScanObserver> observers)
     {
+        _observers = observers;
         Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
 
         var collected = FileCollector.Collect(Root);
         Files = collected.Files;
         EnvFiles = collected.EnvFiles;
+        Tell(observer => observer.FoundFiles(Files.Count, EnvFiles.Count));
         foreach (var folder in collected.LinkedFolders)
             AddLimit($"The folder {folder} is a link to another folder and was skipped");
         foreach (var folder in collected.UnreadableFolders)
@@ -40,7 +43,8 @@ public sealed class ScanContext
             var all = new List<T>();
             foreach (var file in files)
             {
-                observer?.Reading(file, ++number, total);
+                number++;
+                Tell(observer => observer.Reading(file, number, total));
                 if (read(file) is { } result)
                     all.Add(result);
             }
@@ -67,10 +71,22 @@ public sealed class ScanContext
     public IReadOnlyCollection<Gap> Gaps => _gaps;
 
     /// <summary>Records something that a rule cannot see by design.</summary>
-    public void AddLimit(string message) => _gaps.Add(new Gap(message, IsFailure: false));
+    public void AddLimit(string message) => Add(new Gap(message, IsFailure: false));
 
     /// <summary>Records something that went wrong. The scan then counts as incomplete.</summary>
-    public void AddFailure(string message) => _gaps.Add(new Gap(message, IsFailure: true));
+    public void AddFailure(string message) => Add(new Gap(message, IsFailure: true));
+
+    internal void Tell(Action<IScanObserver> step)
+    {
+        foreach (var observer in _observers)
+            step(observer);
+    }
+
+    private void Add(Gap gap)
+    {
+        if (_gaps.Add(gap))
+            Tell(observer => observer.Noted(gap));
+    }
 
     /// <summary>Null when the file cannot be read, which is then recorded as a gap.</summary>
     public string? ReadText(SourceFile file)

@@ -1,4 +1,5 @@
 using SecCheck;
+using SecCheck.Reporting;
 
 try
 {
@@ -7,7 +8,8 @@ try
         Console.Out,
         Console.Error,
         useColour: !Console.IsOutputRedirected,
-        progressWidth: Console.IsErrorRedirected ? null : () => Console.WindowWidth);
+        progressWidth: Console.IsErrorRedirected ? null : () => Console.WindowWidth,
+        logFolder: LogFolder.Default);
 }
 catch (Exception e)
 {
