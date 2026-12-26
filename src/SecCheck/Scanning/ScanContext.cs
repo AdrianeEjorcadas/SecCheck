@@ -109,10 +109,18 @@ public sealed class ScanContext
         if (ReadText(file) is not { } text)
             return null;
 
-        var parsed = CSharpFile.Parse(file, ProjectOf(file), text);
-        if (parsed.FirstLineLeftOut() is { } line)
-            AddLimit($"{file.RelativePath}: code that #if leaves out was not checked, starting at line {line}");
-        return parsed;
+        try
+        {
+            var parsed = CSharpFile.Parse(file, ProjectOf(file), text);
+            if (parsed.FirstLineLeftOut() is { } line)
+                AddLimit($"{file.RelativePath}: code that #if leaves out was not checked, starting at line {line}");
+            return parsed;
+        }
+        catch (FormatException e)
+        {
+            AddFailure($"Could not read {file.RelativePath} as C#. {e.Message}");
+            return null;
+        }
     }
 
     private TypeScriptFile? ParseTypeScript(SourceFile file)

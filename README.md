@@ -89,7 +89,7 @@ In SARIF, Critical and High both become `error`, Medium becomes `warning` and Lo
 |---|---|
 | 0 | Nothing at or above the threshold |
 | 1 | Findings at or above the threshold |
-| 2 | Wrong arguments, or an incomplete scan: a rule failed, a file could not be read, or `seccheck.json` is wrong |
+| 2 | Wrong arguments, or an incomplete scan: a rule failed, a file could not be read or is nested too deeply, or `seccheck.json` is wrong |
 
 ### Ignore a finding
 
@@ -123,6 +123,8 @@ Every report ends with what was **not** checked. "No findings" does not prove th
 Symbolic links and junctions are not followed, because they can lead to a `.env` file or out of the project. The report lists the ones it skipped. To check what is behind a link, scan that folder itself.
 
 C# code inside an `#if` is only checked when its condition is true without any symbols, so code for `DEBUG` or `NET10_0` is left out. The report lists the files with such code. Only the search for known token formats still covers it.
+
+C# code with more than 500 open brackets inside each other, or with extremely long expressions, is too deep for the parser. The report names such a file and the exit code is 2. The search for known token formats still covers it.
 
 Not checked yet: the older `packages.config` format, passwords in YAML and Docker files, unsafe file paths, redirects and deserialization, JavaScript files, and login tokens in cookies that a script can read.
 
