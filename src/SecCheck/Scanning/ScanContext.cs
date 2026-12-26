@@ -13,7 +13,7 @@ public sealed class ScanContext
     private readonly Dictionary<SourceFile, string?> _texts = [];
     private readonly HashSet<Gap> _gaps = [];
 
-    public ScanContext(string root)
+    public ScanContext(string root, IScanObserver? observer = null)
     {
         Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
 
@@ -25,9 +25,28 @@ public sealed class ScanContext
         foreach (var folder in collected.UnreadableFolders)
             AddFailure($"Could not open the folder {folder}");
 
-        Projects = [.. Files.Where(f => f.HasExtension(".csproj")).Select(ReadProject).OfType<DotNetProject>()];
-        CSharpFiles = [.. Files.Where(f => f.HasExtension(".cs")).Select(ParseCSharp).OfType<CSharpFile>()];
-        TypeScriptFiles = [.. Files.Where(TypeScriptFile.IsTypeScript).Select(ParseTypeScript).OfType<TypeScriptFile>()];
+        SourceFile[] projects = [.. Files.Where(f => f.HasExtension(".csproj"))];
+        SourceFile[] csharp = [.. Files.Where(f => f.HasExtension(".cs"))];
+        SourceFile[] typeScript = [.. Files.Where(TypeScriptFile.IsTypeScript)];
+        var total = projects.Length + csharp.Length + typeScript.Length;
+        var number = 0;
+
+        Projects = ReadAll(projects, ReadProject);
+        CSharpFiles = ReadAll(csharp, ParseCSharp); // Needs the projects.
+        TypeScriptFiles = ReadAll(typeScript, ParseTypeScript);
+
+        List<T> ReadAll<T>(SourceFile[] files, Func<SourceFile, T?> read) where T : class
+        {
+            var all = new List<T>();
+            foreach (var file in files)
+            {
+                observer?.Reading(file, ++number, total);
+                if (read(file) is { } result)
+                    all.Add(result);
+            }
+
+            return all;
+        }
     }
 
     public string Root { get; }
